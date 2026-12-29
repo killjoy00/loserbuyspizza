@@ -1,0 +1,16 @@
+# Godot 4+ specific ignores
+.godot/
+*.translation
+
+# Exported builds & local overrides
+builds/
+export_presets.cfg
+override.cfg
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*~
+__pycache__/
+*.pyc

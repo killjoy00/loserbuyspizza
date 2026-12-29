@@ -14,3 +14,17 @@ A local couch party game for 2–8 players on one TV. Rounds last 30–100 secon
 To use the catalog, clone the repository or [download the ZIP](https://github.com/killjoy00/loserbuyspizza/archive/refs/heads/main.zip) and extract it. Open `docs/design/Party-Game-List.html` in a browser. Keep the `references` and `fonts` folders beside it.
 
 The catalog uses [Barlow Condensed](docs/design/fonts/OFL.txt) under the SIL Open Font License.
+
+## Development (Godot 4)
+
+The repository root is a Godot 4.3+ project (`project.godot`) built to host all **93** catalog rounds.
+
+- Open the repository folder in **Godot 4.3+** and press **F5** to launch the full local loop (`Title` → `Join` → `Player Select` → `Gameplay` → `Standings` → `Finale`).
+- Use `MINIGAMES (93)` on the title screen to browse, filter, and test any of the 93 games (unbuilt rounds run in `minigames/_sandbox/stub_round.tscn`; press **F9** during a round to settle scores immediately).
+- See [ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md), [MATCH_RULES.md](docs/architecture/MATCH_RULES.md), and [minigames/README.md](minigames/README.md) for architecture and scoring rules.
+- Scaffold any of the 93 games from the catalog:
+  ```bash
+  python3 tools/new_minigame.py --list
+  python3 tools/new_minigame.py 5
+  ```
+
