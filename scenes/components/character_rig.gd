@@ -289,12 +289,18 @@ func _build_body_polygon(shape_name: String) -> PackedVector2Array:
 			])
 		"crescent":
 			var pts := PackedVector2Array()
-			for i in range(14):
-				var a: float = -0.65 + (TAU - 1.3) * float(i) / 13.0
-				pts.append(Vector2(cos(a) * 46.0, sin(a) * 48.0 - 2.0))
-			for i in range(10, -1, -1):
-				var a: float = -0.55 + (PI * 1.1) * float(i) / 10.0
-				pts.append(Vector2(20.0 + cos(a) * 32.0, sin(a) * 34.0 - 2.0))
+			var a_top: float = -0.92
+			var a_bot: float = -TAU + 0.92
+			for i in range(17):
+				var a: float = lerpf(a_top, a_bot, float(i) / 16.0)
+				pts.append(Vector2(cos(a) * 46.0, sin(a) * 46.0 - 2.0))
+			var tip_x: float = cos(a_top) * 46.0
+			var half_h: float = absf(sin(a_top) * 46.0)
+			for i in range(1, 10):
+				var t: float = lerpf(1.0, -1.0, float(i) / 10.0)
+				var x: float = tip_x - (1.0 - t * t) * 28.0
+				var y: float = -2.0 + t * half_h
+				pts.append(Vector2(x, y))
 			return pts
 		_:
 			return PackedVector2Array([Vector2(-40, -40), Vector2(40, -40), Vector2(40, 40), Vector2(-40, 40)])
