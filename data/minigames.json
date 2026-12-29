@@ -147,9 +147,9 @@
       "priority_order": 1,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Roll & Aim Wave   A: Bump Lunge / Fire Wave",
       "scene_path": "res://minigames/005_last_float/last_float.tscn",
-      "status": "planned"
+      "status": "playable"
     },
     {
       "catalog_idx": 6,
