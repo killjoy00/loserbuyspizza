@@ -1,0 +1,40 @@
+# Match Rules & Scoring — Loser Buys Pizza
+
+This document defines the session-level rules that connect all 93 minigames into one cohesive couch match.
+
+## Session Structure
+
+- **Player count:** 2–8 local seats (`P1`–`P8`), with optional Bot fill for solo/small-group testing.
+- **Default match length:** Configurable in Settings (`3`, `5`, `7`, or `10` rounds; default `5`).
+- **Round selection:**
+  - `PLAY` automatically filters the 93-game catalog to rounds valid for the current player count (`sizes` contains `player_count`) and currently playable (`status != "planned"`, unless **Include Stubs** is enabled in Settings for prototyping).
+  - Avoids repeating a game or back-to-back genre within the same session until the eligible pool is exhausted.
+  - `MINIGAMES` opens the direct round picker to launch any of the 93 rounds immediately (single-round play or quick rematch).
+
+## Scoring Conversion (Normalized Across 2–8 Players)
+
+Every minigame emits raw per-seat scores (or team scores / survivor ranks) through `RoundResult`. `SessionManager` converts round standings into **match points** using a consistent scale so every round matters equally regardless of whether a minigame counts 1 point or 500 points:
+
+| Format | Match Points Awarded |
+|---|---|
+| **Free-for-all** (N players) | Rank `r` (1 = first, N = last) earns `N - r + 1` points (e.g., in 4p: `4, 3, 2, 1`; in 8p: `8, 7, ..., 1`). Ties share the higher rank's points. |
+| **Duel** (2 players) | Winner: `3` pts, Loser: `1` pt. Tie: `2` pts each. |
+| **Teams** (2v2, 3v3, 4v4) | Every member of the winning team earns `3` pts; losing team earns `1` pt. Tie: `2` pts each. |
+| **Pairs** (2v2v2, 2v2v2v2) | Ranked by pair total using the FFA scale applied to pairs (`P - r + 1` per player, scaled by 2). |
+| **One vs. the rest** | If the solo player wins: solo earns `4` pts, others earn `1`. If the rest win: solo earns `1`, top contributor earns `4`, other hunters earn `3`. |
+| **All together** (Co-op / Score attack) | Ranked by individual contribution using the FFA scale; if the group fails the shared goal, everyone loses `1` pt (floor `0`). |
+
+## Last-Place Tracking ("The Bill")
+
+- After each round, `SessionManager` computes the ranked standings and identifies who holds the bill (lowest cumulative match score).
+- **Standings stamp copy** (per the visual design guide):
+  - Same player in last place as the previous round: **`STILL YOU.`**
+  - New player drops into last place: **`YOUR TURN.`**
+  - Round 1 last place: **`FIRST BILL.`**
+
+## Tiebreakers
+
+1. **Mid-match ties for last place:** The player with the **lower score in the most recent round** holds the bill; if still tied, the player who already held the bill keeps it (otherwise highest seat number).
+2. **Finale tie for last place:**
+   - **Tiebreaker rule (default):** If two or more players are tied for strictly last place after the final round, trigger a **Sudden-Death Tiebreaker Round** automatically selected from eligible fast (`<= 45s`) Free-for-all/Duel rounds (e.g., *Last Float!*, *Lock It In!*, *Right of Way!*). Only the tied last-place players compete (others cheer from the sidelines) until a single loser takes the bill.
+   - **Optional setting ("Split the Bill"):** Skip sudden death and display both tied losers holding opposite ends of the receipt.

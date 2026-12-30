@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "characters": [
+    {
+      "id": "bolt",
+      "name": "Bolt",
+      "trait": "Earnest",
+      "shape": "cube",
+      "color": "#8C96A0",
+      "text_contrast": "navy",
+      "accessory": "red_antenna",
+      "idle": "Stands at attention. The antenna wobbles.",
+      "win": "Salutes a beat too late.",
+      "loss": "Tries to straighten a bent antenna."
+    },
+    {
+      "id": "chill",
+      "name": "Chill",
+      "trait": "Too cool to try",
+      "shape": "sphere",
+      "color": "#F6D33C",
+      "text_contrast": "navy",
+      "accessory": "black_sunglasses",
+      "idle": "Leans back with hands behind his head.",
+      "win": "Barely nods.",
+      "loss": "Peeks over the lenses, then slides them back up."
+    },
+    {
+      "id": "spike",
+      "name": "Spike",
+      "trait": "Furious at everything",
+      "shape": "pyramid",
+      "color": "#B8243C",
+      "text_contrast": "cream",
+      "accessory": "white_headband",
+      "idle": "Shakes two tiny fists.",
+      "win": "Punches the air, still furious.",
+      "loss": "Silently counts to one and gives up."
+    },
+    {
+      "id": "ace",
+      "name": "Ace",
+      "trait": "Reckless daredevil",
+      "shape": "diamond",
+      "color": "#3F9E5A",
+      "text_contrast": "cream",
+      "accessory": "aviator_goggles",
+      "idle": "Rocks forward onto one point.",
+      "win": "Flips and sticks the landing.",
+      "loss": "Skids past his mark, then waves."
+    },
+    {
+      "id": "diva",
+      "name": "Diva",
+      "trait": "Shameless show-off",
+      "shape": "star",
+      "color": "#EB7A97",
+      "text_contrast": "navy",
+      "accessory": "short_cape",
+      "idle": "Checks which way the cape falls.",
+      "win": "Takes a very long bow.",
+      "loss": "Takes the same bow a little faster."
+    },
+    {
+      "id": "chip",
+      "name": "Chip",
+      "trait": "Cocky, usually wrong",
+      "shape": "hexagon",
+      "color": "#3F7FC4",
+      "text_contrast": "cream",
+      "accessory": "backwards_cap",
+      "idle": "Points both thumbs at himself.",
+      "win": "Nods as if he called it.",
+      "loss": "Celebrates until he sees the score."
+    },
+    {
+      "id": "dex",
+      "name": "Dex",
+      "trait": "Reads every rule",
+      "shape": "half_dome",
+      "color": "#7A5FA8",
+      "text_contrast": "cream",
+      "accessory": "round_glasses",
+      "idle": "Raises one finger to explain a rule.",
+      "win": "Counts the points again.",
+      "loss": "Raises a finger, thinks, lowers it."
+    },
+    {
+      "id": "gus",
+      "name": "Gus",
+      "trait": "Always panicking",
+      "shape": "octagon",
+      "color": "#EE843E",
+      "text_contrast": "navy",
+      "accessory": "crooked_necktie",
+      "idle": "Knees shake as he tugs the tie.",
+      "win": "Checks the score twice, then exhales.",
+      "loss": "Reaches for his wallet and finds no pockets."
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "trait": "Lost in his own world",
+      "shape": "open_ring",
+      "color": "#2FC4BE",
+      "text_contrast": "navy",
+      "accessory": "headphones",
+      "idle": "Swings in time with an unheard beat.",
+      "win": "Adds one extra bounce.",
+      "loss": "Keeps dancing through the result."
+    },
+    {
+      "id": "doze",
+      "name": "Doze",
+      "trait": "Half asleep, still winning",
+      "shape": "cylinder",
+      "color": "#8A5A3C",
+      "text_contrast": "cream",
+      "accessory": "floppy_nightcap",
+      "idle": "Nods off. The pompom follows.",
+      "win": "Opens one eye, satisfied.",
+      "loss": "Sleeps through the announcement."
+    },
+    {
+      "id": "coach",
+      "name": "Coach",
+      "trait": "Relentlessly positive",
+      "shape": "plus",
+      "color": "#B4D335",
+      "text_contrast": "navy",
+      "accessory": "whistle",
+      "idle": "Gives both thumbs up.",
+      "win": "Leads a two-clap cheer.",
+      "loss": "Turns to applaud the winner."
+    },
+    {
+      "id": "vex",
+      "name": "Vex",
+      "trait": "Smug schemer",
+      "shape": "crescent",
+      "color": "#1B1B20",
+      "text_contrast": "cream",
+      "accessory": "tiny_top_hat",
+      "idle": "Steeples his hands and grins.",
+      "win": "Tips the hat without breaking eye contact.",
+      "loss": "Pulls the brim down over his eyes."
+    }
+  ]
+}
