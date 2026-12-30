@@ -31,9 +31,10 @@
       "priority_order": 13,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Move & Aim   A: Throw / Recall Disc",
       "scene_path": "res://minigames/001_return_to_sender/return_to_sender.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Throw your disc, reposition, then reel it back to score."
     },
     {
       "catalog_idx": 2,
@@ -127,9 +128,10 @@
       "priority_order": 14,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Walk Wires   A: Drop Charge   B: Rotate Junction",
       "scene_path": "res://minigames/004_fuse_box/fuse_box.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Drop charges on wires and rotate junctions to steer blasts."
     },
     {
       "catalog_idx": 5,
@@ -191,9 +193,10 @@
       "priority_order": 15,
       "mobile_origin": false,
       "earlier_shortlist": true,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "DROPPER: Stick + A Drop   SLIDER: Stick Slide Base",
       "scene_path": "res://minigames/006_top_heavy/top_heavy.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Drop odd furniture, slide the base, swap every three pieces."
     },
     {
       "catalog_idx": 7,
@@ -219,9 +222,10 @@
       "priority_order": 6,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Move & Aim   A: Shoot Arrow",
       "scene_path": "res://minigames/007_pinned_down/pinned_down.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Pin rivals with one arrow. Tug teammates free to reload."
     },
     {
       "catalog_idx": 8,
@@ -283,9 +287,10 @@
       "priority_order": 8,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Run   A: Jump (Double Jump)",
       "scene_path": "res://minigames/009_true_colors/true_colors.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Climb the tower for flags. Avoid platforms matching the light."
     },
     {
       "catalog_idx": 10,
@@ -373,9 +378,10 @@
       "priority_order": 16,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Move   A: Carry/Drop (Runner) or Strike (Captain)",
       "scene_path": "res://minigames/012_royal_freight/royal_freight.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Deliver crates, push the cart home, or win captain duels."
     },
     {
       "catalog_idx": 13,
@@ -1814,9 +1820,10 @@
       "priority_order": 9,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Move & Guard   A: Lunge   B: Throw Sword",
       "scene_path": "res://minigames/059_en_garde/en_garde.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Win a clash for right of way, then advance."
     },
     {
       "catalog_idx": 60,
@@ -1875,9 +1882,10 @@
       "priority_order": 5,
       "mobile_origin": true,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Steer Lanes   (Auto-Fire Upward)",
       "scene_path": "res://minigames/061_recruit_rush/recruit_rush.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Shoot squad gates to grow, then deal most boss damage."
     },
     {
       "catalog_idx": 62,
@@ -1940,9 +1948,10 @@
       "priority_order": 10,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Pitch & Steer   A: Open / Close Glider",
       "scene_path": "res://minigames/063_air_drop/air_drop.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Launch off the ramp, glide onto moving rafts, bump rivals."
     },
     {
       "catalog_idx": 65,
