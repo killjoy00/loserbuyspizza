@@ -13,7 +13,7 @@
 | Catalog `#` | `#3` |
 | Title | `Getaway!` |
 | Inspiration | Pac-Man Vs. |
-| Players | `3–6` |
+| Players | `3–8` |
 | Duration | `ROUND_DURATION` |
 | Format | `One vs. the rest` |
 | Scoring | `Individual` |
@@ -108,7 +108,7 @@
 
 | Constant | Type | Value / Formula | Notes |
 |---|---|---|---|
-| `MIN_PLAYERS` / `MAX_PLAYERS` | `Set` | `3` / `6` | Supported headcount bounds |
+| `MIN_PLAYERS` / `MAX_PLAYERS` | `Set` | `3` / `8` | Supported headcount bounds |
 | `ROUND_DURATION` | `Set` | `75.0s` | Total round length |
 | `FINAL_ESCALATION_SEC` | `Set` | `15.0s` | Final high-stakes heist window |
 | `CHASE_PHASE_DURATION` | `Derived` | `ROUND_DURATION - FINAL_ESCALATION_SEC` | Main chase phase (`60.0s`) |
@@ -121,8 +121,8 @@
 | `THIEF_SPEED` | `Set` | `320.0 px/s` | Base thief corridor speed |
 | `THIEF_PHASE_SPEED` | `Derived` | `THIEF_SPEED * 1.15` | Brief escape burst while slipping through walls (`368.0 px/s`) |
 | `CHASER_SPEED_BASE` | `Set` | `310.0 px/s` | Base chaser speed at `MIN_PLAYERS` |
-| `CHASER_SPEED_STEP_PER_PLAYER` | `Set` | `-8.0 px/s` | Slight speed trim per extra chaser above `MIN_PLAYERS` |
-| `CHASER_SPEED` | `Derived` | `CHASER_SPEED_BASE + (player_count - MIN_PLAYERS) * CHASER_SPEED_STEP_PER_PLAYER` | Balances 3p (`310 px/s`) to 6p (`286 px/s`) |
+| `CHASER_SPEED_STEP_PER_PLAYER` | `Set` | `-6.0 px/s` | Slight speed trim per extra chaser above `MIN_PLAYERS` |
+| `CHASER_SPEED` | `Derived` | `CHASER_SPEED_BASE + (player_count - MIN_PLAYERS) * CHASER_SPEED_STEP_PER_PLAYER` | Balances 3p (`310 px/s`) to 8p (`280 px/s`) |
 | `FINAL_THIEF_SPEED_MULT` | `Set` | `1.08` | Thief speed multiplier during `FINAL_HEIST` |
 | `PHASE_ESCAPE_DURATION` | `Set` | `2.0s` | Wall-slip immunity after stealing the loot bag |
 | `STUN_AFTER_TAG_DURATION` | `Set` | `0.65s` | Brief stumble on former thief so instant re-tag cannot happen |

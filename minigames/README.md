@@ -1,8 +1,8 @@
-# Minigames (All 93 Catalog Rounds)
+# Minigames (All 104 Catalog Rounds)
 
-All **93** minigames from `docs/design/Party-Game-List.html` are registered in `data/minigames.json` and loaded at runtime by `MinigameRegistry`.
+All **104** minigames from `docs/design/Party-Game-List.html` are registered in `data/minigames.json` and loaded at runtime by `MinigameRegistry`.
 
-## Adding / Implementing One of the 93 Games
+## Adding / Implementing One of the 104 Games
 
 1. List the catalog and see current statuses:
    ```bash
@@ -22,7 +22,7 @@ If you edit `docs/design/Party-Game-List.html`, run:
 ```bash
 python3 tools/sync_catalog.py
 ```
-It refreshes all 93 entries while preserving existing `status`, `scene_path`, and `controls_hint` fields.
+It refreshes all 104 entries while preserving existing `status`, `scene_path`, and `controls_hint` fields.
 
 ## Naming Convention
 

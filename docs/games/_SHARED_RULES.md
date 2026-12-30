@@ -1,4 +1,4 @@
-# Shared Rules (Applies to All 93 Minigames)
+# Shared Rules (Applies to All 104 Minigames)
 
 These rules apply uniformly across every minigame unless a specific game definition declares an explicit asymmetric override. Individual game specs do not repeat them.
 
