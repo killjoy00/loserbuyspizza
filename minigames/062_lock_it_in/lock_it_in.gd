@@ -139,6 +139,10 @@ func _on_minigame_setup() -> void:
 	_effects_layer.queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	for per_seat: Dictionary in [_bot_plans, _wager_armed, _revealed_wager_seats]:
+		per_seat.erase(seat_index)
+
 func _on_minigame_start() -> void:
 	# Re-arm neutral gates at live start in case a player held their stick during the intro ribbon.
 	for seat_idx in _seat_order:
@@ -232,7 +236,7 @@ func _plan_bots_for_question(q_idx: int) -> void:
 		if not bool(seat.get("is_bot", false)):
 			continue
 		var delay: float = rng.randf_range(BOT_LOCK_TIME_MIN, BOT_LOCK_TIME_MAX)
-		var pick_dir: int = correct_dir if rng.randf() < BOT_BASE_ACCURACY else wrong_dirs[rng.randi_range(0, wrong_dirs.size() - 1)]
+		var pick_dir: int = correct_dir if rng.randf() < BOT_BASE_ACCURACY * float(BOT_SKILL[bot_level]) else wrong_dirs[rng.randi_range(0, wrong_dirs.size() - 1)]
 		var want_wager: bool = false
 		if bool(_wager_available.get(seat_idx, false)):
 			var behind_leader: bool = int(scores.get(seat_idx, 0)) < best_score
@@ -648,7 +652,7 @@ func _draw_status_strip(strip_rect: Rect2, strip_slots: Dictionary, font: Font) 
 	draw_rect(strip_rect, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.20), false, 2.5)
 
 	var is_final_q: bool = _phase_timer.cycle_index >= _phase_timer.total_cycles - 1
-	var reminder_on: bool = is_final_q and _phase_timer.phase_name == PHASE_PICKING and sin(_visual_time * TAU * WAGER_REMINDER_HZ) >= 0.0
+	var reminder_on: bool = is_final_q and _phase_timer.phase_name == PHASE_PICKING and sin(_visual_time * TAU * flash_hz(WAGER_REMINDER_HZ)) >= 0.0
 
 	for seat_idx in _seat_order:
 		var slot: Rect2 = strip_slots[seat_idx]

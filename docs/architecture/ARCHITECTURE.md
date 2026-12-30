@@ -15,6 +15,7 @@ This project is structured to scale cleanly across **all 104 minigames** in [Par
    - `GameplayHost` (`scenes/screens/gameplay_host.tscn`) owns the shared chrome: intro red ribbon, top-center stopwatch, bottom P1–P8 seat plates in fixed seat order, the pause menu (`scenes/components/pause_menu.gd`), and bot injection.
    - Minigames never build their own HUD or transition logic; they emit `score_changed` / `round_finished` and return a standardized `RoundResult`.
    - Gameplay runs on the physics tick. Draw gameplay randomness from `rng` and cosmetic randomness from `fx_rng`, so an all-bot round replays from the `round_seed` that `GameplayHost` prints.
+   - The base class also handles players leaving, house rules, bot levels and the button and movement counts behind the awards. What a game has to do for each is in [_SHARED_RULES.md](../games/_SHARED_RULES.md), sections 4, 7 and 10.
    - Rank by more than the plate score (survival time, secondary tiebreaks) with `finish_with_sort_keys()`.
 
 3. **Shared Gameplay Primitives (`scripts/shared/`)**
@@ -48,10 +49,10 @@ minigames/
 scenes/
   main.tscn       Root viewport, active screen slot, and stamp/peel transition overlay
   components/     Reusable visual widgets (CharacterRig, SeatPlate, PizzaWheel, ScreenTransition)
-  screens/        Title, Join, PlayerSelect, GameplayHost, Standings, Finale, MinigamePicker, Settings
+  screens/        Title, Join, PlayerSelect, GameplayHost, Standings, RoundPick, Finale, MinigamePicker, Settings, GamePool
 scripts/
   autoload/       Palette, InputRouter, MinigameRegistry, SessionManager, SceneRouter
-  core/           MinigameBase, MinigameMeta, RoundResult, CharacterData
+  core/           MinigameBase, MinigameMeta, RoundResult, CharacterData, HouseRules, Awards
   shared/         Reusable arena, movement, and bot components shared across the 104 games
 tools/
   sync_catalog.py Syncs data/minigames.json from docs/design/Party-Game-List.html
@@ -64,10 +65,10 @@ tools/
 ```text
 Title ──► Join (8-slice pizza) ──► Player Select (12-cast grid) ──► GameplayHost (minigame)
   │                                                                        │
-  ├─► Minigame Picker (browse/filter all 104 games)                         ▼
-  └─► Settings (match, system, controller check)                     Standings (cracked slice)
+  ├─► Minigame Picker (browse, play one, or practice alone)                 ▼
+  └─► Settings (also from Join) ──► Games in the Mix                 Standings (cracked slice)
                                                                            │
-                                                   more rounds ────────────┘
+                             more rounds ──► Loser picks the next game ────┘
                                                    last round  ──► Finale (bill unroll) ──► Rematch / Menu
 ```
 

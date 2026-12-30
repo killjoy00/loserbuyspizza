@@ -130,6 +130,9 @@ func _on_minigame_setup() -> void:
 	_fx_layer.queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	_discs.erase(seat_index)
+
 func _on_minigame_start() -> void:
 	for sidx in _seat_order:
 		(_players[sidx]["rig"] as CharacterRig).trigger_squash(Vector2(1.16, 0.86))
@@ -206,7 +209,7 @@ func _read_player_input(p: Dictionary) -> Dictionary:
 			"move": get_seat_move_vector(sidx),
 			"action": is_seat_just_pressed(sidx, "confirm"),
 		}
-	return _compute_bot_input(p)
+	return bot_play(sidx, _compute_bot_input(p))
 
 
 func _compute_bot_input(p: Dictionary) -> Dictionary:

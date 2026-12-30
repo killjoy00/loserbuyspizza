@@ -12,6 +12,10 @@ var seat_teams: Dictionary = {} # optional: seat_index (int) -> team_id (int)
 var coop_succeeded: bool = true
 
 
+static func ordinal(place: int) -> String:
+	return ["1ST", "2ND", "3RD"][place - 1] if place <= 3 else "%dTH" % place
+
+
 static func from_raw_scores(
 	meta: MinigameMeta,
 	scores: Dictionary,

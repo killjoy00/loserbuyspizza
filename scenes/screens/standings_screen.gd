@@ -12,6 +12,9 @@ var _btn_next: Button
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	SessionManager.seat_left.connect(func(_seat: int) -> void: # deal the table again without them
+		SceneRouter.go_to("standings" if SessionManager.can_match_continue() else "title", "peel")
+	)
 	var ranked := SessionManager.get_ranked_seats()
 	if ranked.is_empty():
 		SessionManager.ensure_minimum_demo_players(4)
@@ -66,6 +69,8 @@ func _ready() -> void:
 			return
 		if match_done:
 			SceneRouter.go_to("finale", "stamp")
+		elif not SessionManager.get_loser_choices().is_empty():
+			SceneRouter.go_to("round_pick", "peel")
 		else:
 			SessionManager.prepare_next_match_round()
 			SceneRouter.go_to("gameplay", "peel")

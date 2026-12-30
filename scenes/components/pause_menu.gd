@@ -1,6 +1,6 @@
 class_name PauseMenu
 extends CanvasLayer
-## Freezes the round or the standings until someone resumes or quits.
+## Freezes the round or the standings until someone resumes, leaves or quits.
 ## Only the player who paused can use it, so a rival mashing A cannot unpause by accident.
 
 const KEYBOARD: int = -1
@@ -55,16 +55,32 @@ func _ready() -> void:
 	box.add_child(heading)
 	if _game:
 		box.add_child(HowToPlay.new(_game))
+		if not SessionManager.current_rule.is_empty():
+			box.add_child(HouseRules.make_tag(SessionManager.current_rule))
 
 	var btn_resume := _add_button(box, "RESUME", close)
-	_add_button(box, "QUIT TO TITLE", _quit_to_title)
+	if SessionManager.is_practice:
+		_add_button(box, "START OVER", _close_and_go.bind("gameplay"))
+		_add_button(box, "BACK TO MINIGAMES", _close_and_go.bind("minigame_picker"))
+	else:
+		var leavers := _seats_that_may_leave()
+		var grid := GridContainer.new()
+		grid.columns = 1 if leavers.size() < 2 else 2
+		for spacing: String in ["h_separation", "v_separation"]:
+			grid.add_theme_constant_override(spacing, 22)
+		box.add_child(grid)
+		grid.visible = not leavers.is_empty()
+		for seat_index: int in leavers:
+			_add_leave_button(grid, seat_index)
+	_add_button(box, "QUIT TO TITLE", _close_and_go.bind("title"))
 
 	# Stamp in, then hand over control
 	panel.scale = Vector2(1.18, 1.18)
 	await get_tree().process_frame
 	panel.pivot_offset = panel.size * 0.5
+	var fit: float = minf(1.0, 1040.0 / panel.size.y) # several missing pads make a long menu
 	var tween := create_tween()
-	tween.tween_property(panel, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(panel, "scale", Vector2.ONE * fit, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_callback(btn_resume.grab_focus)
 
 
@@ -75,36 +91,53 @@ func close() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not _may_control(event):
+	if not InputRouter.may_control(event, _owner_seat) and not (event is InputEventKey and event.keycode == KEY_ESCAPE):
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_cancel") or _is_start_press(event):
 		get_viewport().set_input_as_handled()
 		close()
 
 
-func _may_control(event: InputEvent) -> bool:
-	if event is InputEventMouse or (event is InputEventKey and event.keycode == KEY_ESCAPE):
-		return true # always a way out if the owner has walked off
-	var owner_gone: bool = _owner_seat != KEYBOARD and not InputRouter.is_seat_connected(_owner_seat)
-	if event is InputEventKey:
-		return _owner_seat == KEYBOARD or owner_gone or InputRouter.get_device_for_seat(_owner_seat) < 0
-	var seat: int = InputRouter.get_seat_for_device(event.device)
-	return seat != -1 and (seat == _owner_seat or owner_gone)
-
-
 func _is_start_press(event: InputEvent) -> bool:
 	return event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START
 
 
-func _quit_to_title() -> void:
+func _close_and_go(screen_key: String) -> void:
 	close()
-	SceneRouter.go_to("title", "peel")
+	SceneRouter.go_to(screen_key, "peel")
 
 
-func _add_button(box: VBoxContainer, text: String, action: Callable) -> Button:
+## Whoever paused, plus anyone whose pad is gone. Escape could be either keyboard player.
+func _seats_that_may_leave() -> Array:
+	return SessionManager.get_claimed_seats().map(func(s: Dictionary) -> int: return int(s["seat_index"])).filter(func(seat: int) -> bool:
+		var by_keyboard: bool = _owner_seat == KEYBOARD and InputRouter.is_seat_connected(seat) and InputRouter.get_device_for_seat(seat) < 0
+		return seat == _owner_seat or by_keyboard or InputRouter.get_waiting_seats().has(seat)
+	)
+
+
+## Takes two presses, because there is no way back into a match.
+func _add_leave_button(box: Container, seat_index: int) -> void:
+	var btn := _add_button(box, "P%d LEAVES" % (seat_index + 1), Callable())
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.pressed.connect(func() -> void:
+		if btn.get_meta(&"armed", false):
+			close()
+			SessionManager.leave_match(seat_index)
+		else:
+			btn.set_meta(&"armed", true)
+			btn.text = "P%d OUT? PRESS AGAIN" % (seat_index + 1)
+	)
+	btn.focus_exited.connect(func() -> void:
+		btn.set_meta(&"armed", false)
+		btn.text = "P%d LEAVES" % (seat_index + 1)
+	)
+
+
+func _add_button(box: Container, text: String, action: Callable) -> Button:
 	var btn := Button.new()
 	btn.text = text
 	Palette.style_button(btn, 48, false)
-	btn.pressed.connect(action)
+	if action.is_valid():
+		btn.pressed.connect(action)
 	box.add_child(btn)
 	return btn

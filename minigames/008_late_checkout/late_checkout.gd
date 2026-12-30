@@ -172,6 +172,15 @@ func _on_minigame_setup() -> void:
 	_fx_layer.queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	var rank: int = int(_players[seat_index]["finish_rank"])
+	if rank == 0:
+		return
+	_checkout_count -= 1
+	for p in _players.values(): # everyone who got out after them moves up one
+		if int(p["finish_rank"]) > rank:
+			p["finish_rank"] = int(p["finish_rank"]) - 1
+
 func _on_minigame_start() -> void:
 	pass
 
@@ -322,7 +331,7 @@ func _read_player_input(p: Dictionary, delta: float, in_last_call: bool) -> Dict
 			"sprint": is_seat_held(seat_idx, "cancel"),
 			"freeze": is_seat_just_pressed(seat_idx, "confirm"),
 		}
-	return _compute_bot_input(p, delta, in_last_call)
+	return bot_play(seat_idx, _compute_bot_input(p, delta, in_last_call), ["sprint"])
 
 
 func _compute_bot_input(p: Dictionary, delta: float, in_last_call: bool) -> Dictionary:
@@ -469,7 +478,7 @@ func _draw() -> void:
 	# Right Checkout exit mat
 	var exit_rect := Rect2(Vector2(_exit_x, _lobby_rect.position.y), Vector2(EXIT_ZONE_WIDTH, _lobby_rect.size.y))
 	var in_last_call: bool = _elapsed >= BLEND_PHASE_DURATION
-	var bell_flash: bool = in_last_call and sin(_elapsed * TAU * BELL_FLASH_HZ) >= 0.0
+	var bell_flash: bool = in_last_call and sin(_elapsed * TAU * flash_hz(BELL_FLASH_HZ)) >= 0.0
 	var exit_bg: Color = Color(Palette.RED.r, Palette.RED.g, Palette.RED.b, 0.28 if bell_flash else 0.16)
 	draw_rect(exit_rect, exit_bg, true)
 	draw_line(Vector2(_exit_x, _lobby_rect.position.y), Vector2(_exit_x, _lobby_rect.end.y), Palette.RED, 6.0)

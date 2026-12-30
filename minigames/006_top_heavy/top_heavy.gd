@@ -161,6 +161,18 @@ func _on_minigame_setup() -> void:
 	_fx_layer.queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	for bay in _bays:
+		var slot: int = (bay["seats"] as Array).find(seat_index)
+		if slot == -1:
+			continue
+		(bay["seats"] as Array).remove_at(slot)
+		(bay["is_bots"] as Array).remove_at(slot)
+		bay["dropper_slot"] = 0 # a partner left behind does both jobs
+	_bays.assign(_bays.filter(func(bay: Dictionary) -> bool: return not (bay["seats"] as Array).is_empty()))
+	if scoring_mode == "Pairs":
+		scoring_mode = "Individual" # a pair's total would count a lone partner's tower once
+
 func _on_minigame_start() -> void:
 	pass
 
@@ -388,16 +400,20 @@ func _read_dropper_input(bay: Dictionary, seat_idx: int, is_bot: bool, has_falli
 		return {"mx": 0.0, "drop": false, "rot": false}
 	var target_x: float = _stack_top_world_x(bay) + float(bay["bot_aim_err"])
 	var dx: float = target_x - float(bay["crane_x"])
-	return {
+	return bot_play(seat_idx, {
 		"mx": clampf(dx / 32.0, -1.0, 1.0),
 		"drop": absf(dx) < 12.0,
 		"rot": false,
-	}
+	})
 
 
 func _read_slider_input(bay: Dictionary, seat_idx: int, is_bot: bool) -> float:
 	if not is_bot:
 		return get_seat_move_vector(seat_idx).x
+	return bot_play(seat_idx, _bot_slide(bay))
+
+
+func _bot_slide(bay: Dictionary) -> float:
 	var falling: Dictionary = bay["falling_piece"]
 	if not falling.is_empty():
 		var dx: float = float(falling["x"]) - _stack_top_world_x(bay)

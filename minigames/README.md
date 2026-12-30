@@ -13,7 +13,7 @@ All **104** minigames from `docs/design/Party-Game-List.html` are registered in 
    python3 tools/new_minigame.py 5
    ```
    This creates `minigames/005_last_float/last_float.tscn` and `last_float.gd` extending `MinigameBase`, pre-filled with the rule and playtest notes, and marks its status as `"prototype"` in `data/minigames.json`.
-3. Implement `_on_minigame_setup()`, `_on_minigame_start()`, `_on_minigame_tick(delta)`, and `_on_minigame_time_up()`.
+3. Implement `_on_minigame_setup()`, `_on_minigame_start()`, `_on_minigame_tick(delta)`, and `_on_minigame_time_up()`. Send every bot decision through `bot_play()`, and clean up whatever a leaving player owns in `_on_seat_leaving()` ([_SHARED_RULES.md](../docs/games/_SHARED_RULES.md), sections 7 and 10).
 4. When a round is ready for couch playtests, update its `"status"` in `data/minigames.json` to `"playable"`.
 
 ## Updating the Catalog

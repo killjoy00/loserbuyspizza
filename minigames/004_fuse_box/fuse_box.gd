@@ -278,7 +278,7 @@ func _read_player_input(p: Dictionary) -> Dictionary:
 			"charge": is_seat_just_pressed(sidx, "confirm"),
 			"rotate": is_seat_just_pressed(sidx, "cancel"),
 		}
-	return _compute_bot_input(p)
+	return bot_play(sidx, _compute_bot_input(p))
 
 
 func _compute_bot_input(p: Dictionary) -> Dictionary:
@@ -500,7 +500,7 @@ func _draw() -> void:
 		for cell in (bl["cells"] as Dictionary).keys():
 			blasting_cells[cell] = true
 
-	var pulse_on: bool = sin(_elapsed * TAU * WIRE_PULSE_HZ) >= 0.0
+	var pulse_on: bool = sin(_elapsed * TAU * flash_hz(WIRE_PULSE_HZ)) >= 0.0
 	var half: float = TILE_SIZE * 0.5
 
 	for r in range(GRID_ROWS):

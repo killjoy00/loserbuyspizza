@@ -27,7 +27,11 @@ var rumble_enabled: bool = true # Settings
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS # pads can still reconnect while the round is paused
-	# Godot 4.3's built-in ui_accept / ui_cancel have no joypad button.
+	# Godot 4.3's built-in menu directions only listen to pad 0, so P2 could not move in a menu they opened.
+	for action: StringName in [&"ui_left", &"ui_right", &"ui_up", &"ui_down"]:
+		for event in InputMap.action_get_events(action):
+			event.device = -1 # any pad
+	# And its ui_accept / ui_cancel have no joypad button.
 	_add_pad_button(&"ui_accept", JOY_BUTTON_A)
 	_add_pad_button(&"ui_cancel", JOY_BUTTON_B)
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
@@ -173,6 +177,18 @@ func is_held(seat_index: int, button: String) -> bool:
 func ignore_held_buttons() -> void:
 	for dev_id in get_all_active_device_ids():
 		_curr_state[dev_id] = _sample_device_buttons(dev_id)
+
+
+## True if this event may drive a menu belonging to one seat (-1: whoever is on the keyboard).
+## The mouse always may, and anyone may once that player's pad is gone.
+func may_control(event: InputEvent, owner_seat: int) -> bool:
+	if event is InputEventMouse:
+		return true
+	var owner_gone: bool = owner_seat != -1 and not is_seat_connected(owner_seat)
+	if event is InputEventKey:
+		return owner_seat == -1 or owner_gone or get_device_for_seat(owner_seat) < 0
+	var seat: int = get_seat_for_device(event.device)
+	return seat != -1 and (seat == owner_seat or owner_gone)
 
 
 ## Any button or direction down right now, seated or not.

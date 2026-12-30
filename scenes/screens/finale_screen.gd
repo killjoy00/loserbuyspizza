@@ -1,13 +1,15 @@
 extends Control
 ## Plate 06: Finale screen.
-## Uses the actual last-place character in the headline and illustration.
+## Uses the actual last-place character in the headline and illustration, beside their itemized receipt.
+## Everyone who is not paying gets an award.
 ## Players still tied for last (SHARE THE BILL setting, or a single minigame) share the receipt.
 ## REMATCH preserves all seats and character picks intact.
 
 const CHARACTER_RIG_SCENE: PackedScene = preload("res://scenes/components/character_rig.tscn")
 const SPLIT_Y: float = 640.0
+const LOSER_AT := Vector2(1196, 620)
 
-var _receipt: Receipt # one loser
+var _receipt: ItemizedBill # one loser
 var _receipt_progress: float = 0.0
 var _loser_xs: Array[float] = [] # two or more entries: they hold the receipt between them
 
@@ -25,33 +27,38 @@ func _ready() -> void:
 		losers = ranked.filter(func(s: Dictionary) -> bool: return tied.has(int(s["seat_index"])))
 
 	# Offset headline: "<LOSER> BUYS PIZZA." or "<A> & <B> SPLIT THE BILL."
-	var headline := Palette.make_headline(_headline_for(losers, ranked.size()), 190)
+	var text: String = _headline_for(losers, ranked.size())
+	var font_size: int = 190
+	if losers.size() == 1: # keep clear of the receipt
+		font_size = mini(190, int(190.0 * 1240.0 / Palette.get_display_font().get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 190).x))
+	var headline := Palette.make_headline(text, font_size)
 	headline.position = Vector2(66, -6)
 	add_child(headline)
 
-	# Winners celebrating on the left
+	# Winners celebrating on the left, each with an award
 	var winners: Array[Dictionary] = []
 	winners.assign(ranked.slice(0, ranked.size() - losers.size()))
+	var awards := Awards.give(winners, SessionManager.history, SessionManager.seat_stats)
+	var roomy: bool = losers.size() == 1 and winners.size() <= 3
+	var step := Vector2(330, 0) if roomy else Vector2(245, 268)
 	for i in range(winners.size()):
 		var w: Dictionary = winners[i]
 		var col: int = i % 4
 		var row: int = int(i / 4)
 		var rig := CHARACTER_RIG_SCENE.instantiate() as CharacterRig
 		add_child(rig)
-		rig.position = Vector2(160 + col * 235, 530 + row * 230)
-		rig.configure(str(w["character_id"]), int(w["seat_index"]), false, 1.4)
+		rig.position = (Vector2(200, 560) if roomy else Vector2(165, 470)) + step * Vector2(col, row)
+		rig.configure(str(w["character_id"]), int(w["seat_index"]), false, 1.6 if roomy else 1.15)
 		rig.set_pose("win")
 		rig.holds_slice = true
+		_add_award(rig.position + Vector2(0, 116 if roomy else 82), awards[int(w["seat_index"])], step.x - 9.0, 1.3 if roomy else 1.0)
 
 	# Loser on the right holding the unrolling bill, or tied losers spread along it
 	if losers.size() == 1:
-		_receipt = Receipt.new(PackedVector2Array([
-			Vector2(1350, 505), Vector2(1270, 640), Vector2(1290, 800), Vector2(1480, 890), Vector2(1720, 860),
-			Vector2(1820, 750), Vector2(1700, 690), Vector2(1470, 720), Vector2(1240, 830), Vector2(1190, 960),
-			Vector2(1370, 1010), Vector2(1600, 975), Vector2(1840, 1010),
-		]), 108.0)
-		_add_loser(losers[0], Vector2(1530, 400), 3.2)
+		_receipt = ItemizedBill.new(losers[0], SessionManager.history, SessionManager.seat_stats)
+		_receipt.position = Vector2(1378, 30)
 		add_child(_receipt)
+		_add_loser(losers[0], LOSER_AT, 2.3)
 	else:
 		var gap: float = maxf(560.0 / float(losers.size() - 1), 190.0)
 		for i in range(losers.size()):
@@ -94,6 +101,22 @@ func _headline_for(losers: Array[Dictionary], player_count: int) -> String:
 	return "%d PLAYERS\nSPLIT THE BILL." % losers.size()
 
 
+func _add_award(at: Vector2, award: Array, width: float, text_scale: float) -> void:
+	var box := VBoxContainer.new()
+	box.position = at - Vector2(width * 0.5, 0)
+	box.add_theme_constant_override("separation", -4)
+	add_child(box)
+	for line: Array in [[award[0], 30, Palette.RED], [award[1], 26, Palette.NAVY]]:
+		var lbl := Label.new()
+		lbl.text = line[0]
+		lbl.custom_minimum_size.x = width
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.add_theme_constant_override("line_spacing", -6)
+		Palette.style_label(lbl, int(line[1] * text_scale), line[2])
+		box.add_child(lbl)
+
+
 func _add_loser(seat: Dictionary, pos: Vector2, size_scale: float) -> void:
 	var rig := CHARACTER_RIG_SCENE.instantiate() as CharacterRig
 	add_child(rig)
@@ -112,7 +135,7 @@ func _process(_delta: float) -> void:
 
 func _draw() -> void:
 	if _loser_xs.is_empty():
-		Palette.draw_shock_lines(self, Vector2(1530, 400), 285.0, [-150.0, -138.0, -126.0, -54.0, -42.0, -30.0])
+		Palette.draw_shock_lines(self, LOSER_AT, 205.0, [-125.0, -112.0, -68.0, -55.0])
 	else:
 		_draw_shared_receipt()
 

@@ -271,7 +271,7 @@ func _read_player_input(p: Dictionary) -> Dictionary:
 			"mx": get_seat_move_vector(sidx).x,
 			"jump": is_seat_just_pressed(sidx, "confirm"),
 		}
-	return _compute_bot_input(p)
+	return bot_play(sidx, _compute_bot_input(p))
 
 
 func _compute_bot_input(p: Dictionary) -> Dictionary:

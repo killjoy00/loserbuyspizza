@@ -109,6 +109,12 @@ func _on_minigame_setup() -> void:
 	queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	_waves.assign(_waves.filter(func(w: Dictionary) -> bool: return int(w["owner"]) != seat_index))
+	for p in _players.values():
+		if int(p["last_bumped_by"]) == seat_index:
+			p["last_bumped_by"] = -1
+
 func _on_minigame_start() -> void:
 	for p in _players.values():
 		var rig: CharacterRig = p["rig"]
@@ -437,7 +443,11 @@ func _get_sumo_input(p: Dictionary) -> Vector2:
 	var sidx: int = int(p["seat_index"])
 	if not bool(p["is_bot"]):
 		return get_seat_move_vector(sidx)
+	return bot_play(sidx, _bot_sumo_move(p))
 
+
+func _bot_sumo_move(p: Dictionary) -> Vector2:
+	var sidx: int = int(p["seat_index"])
 	# Smart sumo bot: stay on the shrinking float, hunt rivals closest to the rim
 	var my_pos: Vector2 = p["deck_pos"]
 	if my_pos.length() > _current_radius * 0.70:
@@ -465,7 +475,11 @@ func _wants_dash(p: Dictionary, input_vec: Vector2) -> bool:
 	var sidx: int = int(p["seat_index"])
 	if not bool(p["is_bot"]):
 		return is_seat_action_just_pressed(sidx)
+	return bot_play(sidx, _bot_wants_dash(p, input_vec))
 
+
+func _bot_wants_dash(p: Dictionary, input_vec: Vector2) -> bool:
+	var sidx: int = int(p["seat_index"])
 	# Bot dashes if a rival is right in front of it and bot is not near the edge
 	var my_pos: Vector2 = p["deck_pos"]
 	if my_pos.length() > _current_radius * 0.62 or input_vec.length() < 0.2:
@@ -483,7 +497,11 @@ func _get_wave_aim_input(p: Dictionary) -> Vector2:
 	var sidx: int = int(p["seat_index"])
 	if not bool(p["is_bot"]):
 		return get_seat_move_vector(sidx)
+	return bot_play(sidx, _bot_wave_aim(p))
 
+
+func _bot_wave_aim(p: Dictionary) -> Vector2:
+	var sidx: int = int(p["seat_index"])
 	# Bot aims its revenge wave from the side that sweeps straight through a rival toward the far edge
 	var best_pos: Vector2 = Vector2.ZERO
 	var max_edge: float = -1.0
@@ -568,7 +586,7 @@ func _draw_floating_platform() -> void:
 
 	# Isometric vertical side wall (Red/Mustard warning rim when small, Dark Teal normally; <= 3 Hz)
 	var low_time: bool = time_remaining <= FINAL_ESCALATION_SEC
-	var flash_on: bool = fmod(_elapsed * WARNING_FLASH_HZ, 1.0) < 0.5
+	var flash_on: bool = fmod(_elapsed * flash_hz(WARNING_FLASH_HZ), 1.0) < 0.5
 	var wall_col: Color = Palette.RED if (low_time and flash_on) else Palette.DARK_TEAL
 	var side_poly := PackedVector2Array()
 	var half_segs: int = segments >> 1

@@ -10,10 +10,12 @@ const SCREENS: Dictionary = {
 	"finale": "res://scenes/screens/finale_screen.tscn",
 	"minigame_picker": "res://scenes/screens/minigame_picker_screen.tscn",
 	"settings": "res://scenes/screens/settings_screen.tscn",
+	"game_pool": "res://scenes/screens/game_pool_screen.tscn",
+	"round_pick": "res://scenes/screens/round_pick_screen.tscn",
 }
 
 # Where B / Escape goes. Screens where B belongs to a seat handle it themselves.
-const BACK: Dictionary = {"settings": "title", "minigame_picker": "title", "finale": "title"}
+var _back: Dictionary = {"settings": "title", "game_pool": "settings", "minigame_picker": "title", "finale": "title"}
 
 var _main_host: Node
 var _current_screen_key: String = "title"
@@ -34,9 +36,15 @@ func go_to(screen_key: String, transition_style: String = "peel") -> void:
 	if is_busy():
 		return
 	_busy_until_ms = Time.get_ticks_msec() + 400
+	if screen_key == "settings" and _current_screen_key != "game_pool": # opened from the title or the lobby
+		_back["settings"] = _current_screen_key
 	_current_screen_key = screen_key
 	var scene_path: String = str(SCREENS[screen_key])
 	_main_host.call("swap_screen", scene_path, transition_style)
+
+
+func go_back() -> void:
+	go_to(_back[_current_screen_key])
 
 
 ## Check this BEFORE advancing match state: 8 pads can all press A during one peel.
@@ -45,5 +53,5 @@ func is_busy() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and BACK.has(_current_screen_key):
-		go_to(BACK[_current_screen_key])
+	if event.is_action_pressed("ui_cancel") and _back.has(_current_screen_key):
+		go_back()

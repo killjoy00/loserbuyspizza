@@ -358,6 +358,10 @@ func _read_player_input(p: Dictionary) -> Dictionary:
 			"move": get_seat_move_vector(sidx),
 			"toggle": is_seat_just_pressed(sidx, "confirm"),
 		}
+	return bot_play(sidx, _compute_bot_input(p))
+
+
+func _compute_bot_input(p: Dictionary) -> Dictionary:
 	var st: int = int(p["state"])
 	var r: Dictionary = _rafts[clampi(int(p["bot_target_raft"]), 0, _rafts.size() - 1)]
 	var target_x: float = float(r["x"]) + float(r["dir"]) * 65.0

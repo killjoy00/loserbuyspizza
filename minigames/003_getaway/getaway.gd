@@ -180,6 +180,10 @@ func _on_minigame_setup() -> void:
 	_fx_layer.queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	if seat_index == _thief_seat:
+		_pass_bag()
+
 func _on_minigame_start() -> void:
 	for seat_idx in _seat_order:
 		(_players[seat_idx]["rig"] as CharacterRig).trigger_squash(Vector2(1.16, 0.86))
@@ -287,9 +291,7 @@ func _read_move_vector(p: Dictionary, delta: float) -> Vector2:
 		p["bot_target_pos"] = _compute_bot_target(p)
 
 	var diff: Vector2 = (p["bot_target_pos"] as Vector2) - (p["pos"] as Vector2)
-	if diff.length() < 10.0:
-		return Vector2.ZERO
-	return diff.normalized()
+	return bot_play(seat_idx, Vector2.ZERO if diff.length() < 10.0 else diff.normalized())
 
 
 func _compute_bot_target(p: Dictionary) -> Vector2:
@@ -449,6 +451,11 @@ func _check_thief_disconnect(delta: float) -> void:
 	_thief_disconnect_timer += delta
 	if _thief_disconnect_timer < THIEF_DISCONNECT_TIMEOUT:
 		return
+	_pass_bag()
+
+
+## The thief is gone: the nearest chaser who is still playing takes the bag.
+func _pass_bag() -> void:
 	_thief_disconnect_timer = 0.0
 	var tpos: Vector2 = _players[_thief_seat]["pos"]
 	var best_chaser: int = -1
@@ -601,7 +608,7 @@ func _draw() -> void:
 
 	# Lit Doors (with draining relocation arc)
 	var in_final: bool = _elapsed >= CHASE_PHASE_DURATION
-	var pulse_red: bool = in_final and sin(_elapsed * TAU * DOOR_PULSE_HZ) >= 0.0
+	var pulse_red: bool = in_final and sin(_elapsed * TAU * flash_hz(DOOR_PULSE_HZ)) >= 0.0
 	for d in _lit_doors:
 		var dpos: Vector2 = (d["pos"] as Vector2) + _shake_offset
 		var d_col: Color = Palette.RED if pulse_red else Palette.MUSTARD

@@ -156,6 +156,22 @@ func _on_minigame_setup() -> void:
 	_fx_layer.queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	for cr in _crates:
+		if int(cr["carrier"]) == seat_index:
+			cr["carrier"] = -1
+	var left: Dictionary = _players[seat_index]
+	if int(left["role"]) != UnitRole.CAPTAIN:
+		return
+	for sidx in _seat_order: # every team needs a Captain, so a Runner takes the crown
+		var p: Dictionary = _players[sidx]
+		if sidx != seat_index and int(p["team"]) == int(left["team"]):
+			if int(p["carrying_crate"]) >= 0:
+				_crates[int(p["carrying_crate"])]["carrier"] = -1
+				p["carrying_crate"] = -1
+			p["role"] = UnitRole.CAPTAIN
+			return
+
 func _on_minigame_start() -> void:
 	for sidx in _seat_order:
 		(_players[sidx]["rig"] as CharacterRig).trigger_squash(Vector2(1.16, 0.86))
@@ -443,7 +459,7 @@ func _read_player_input(p: Dictionary) -> Dictionary:
 			"move": get_seat_move_vector(sidx),
 			"action": is_seat_just_pressed(sidx, "confirm"),
 		}
-	return _compute_bot_input(p)
+	return bot_play(sidx, _compute_bot_input(p))
 
 
 func _compute_bot_input(p: Dictionary) -> Dictionary:

@@ -184,6 +184,21 @@ func _build_game_card(meta: MinigameMeta) -> PanelContainer:
 			return
 		SceneRouter.go_to("gameplay", "stamp")
 	)
-	box.add_child(btn_launch)
+	btn_launch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var launch := HBoxContainer.new()
+	launch.add_theme_constant_override("separation", 12)
+	launch.add_child(btn_launch)
+	box.add_child(launch)
+	if meta.has_implemented_scene():
+		var btn_practice := Button.new()
+		btn_practice.text = "PRACTICE ALONE"
+		Palette.style_button(btn_practice, 34, false)
+		btn_practice.pressed.connect(func() -> void:
+			if SceneRouter.is_busy():
+				return
+			SessionManager.start_practice(meta)
+			SceneRouter.go_to("gameplay", "stamp")
+		)
+		launch.add_child(btn_practice)
 
 	return panel

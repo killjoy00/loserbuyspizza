@@ -8,6 +8,10 @@ const CHARACTER_RIG_SCENE: PackedScene = preload("res://scenes/components/charac
 var seat_index: int = 0
 var character_id: String = "bolt"
 var score_value: int = 0
+var is_ready: bool = false: # confirmed the instructions
+	set(value):
+		is_ready = value
+		queue_redraw()
 
 var _tag_label: Label
 var _score_label: Label
@@ -59,6 +63,15 @@ func set_score(new_score: int) -> void:
 	score_value = new_score
 	if _score_label:
 		_score_label.text = str(score_value)
+
+
+## READY tab standing on top of the plate.
+func _draw() -> void:
+	if not is_ready:
+		return
+	var tab := Rect2(size.x * 0.5 - 70.0, -46.0, 140.0, 50.0)
+	draw_style_box(Palette.make_flat_box(Palette.DARK_TEAL, Palette.NAVY, 4, 8), tab)
+	draw_string(Palette.get_display_font(), Vector2(tab.position.x, -10.0), "READY", HORIZONTAL_ALIGNMENT_CENTER, tab.size.x, 32, Palette.PAPER)
 
 
 func _apply_visuals() -> void:

@@ -137,6 +137,11 @@ func _on_minigame_setup() -> void:
 	_fx_layer.queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	_bullets.assign(_bullets.filter(func(b: Dictionary) -> bool: return int(b["owner"]) != seat_index))
+	for target in _gates + _barrels:
+		(target["dmg_by_seat"] as Dictionary).erase(seat_index)
+
 func _on_minigame_start() -> void:
 	_spawn_wave()
 
@@ -279,7 +284,11 @@ func _read_move_input(p: Dictionary) -> Vector2:
 	var seat_idx: int = int(p["seat_index"])
 	if not bool(p["is_bot"]):
 		return get_seat_move_vector(seat_idx)
+	return bot_play(seat_idx, _bot_move(p))
 
+
+func _bot_move(p: Dictionary) -> Vector2:
+	var seat_idx: int = int(p["seat_index"])
 	var pos: Vector2 = p["pos"]
 	if _boss_active:
 		var target_x: float = _boss_pos.x + float(p["bot_jitter"]) * 1.4 * sin(_elapsed * 2.2 + float(seat_idx))
