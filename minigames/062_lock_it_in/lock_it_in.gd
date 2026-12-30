@@ -538,15 +538,15 @@ func _draw_side_hints(layout: Dictionary, font: Font) -> void:
 
 	draw_rect(left_hint, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.05), true)
 	draw_rect(left_hint, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.28), false, 2.5)
-	draw_string(font, Vector2(left_hint.position.x, left_hint.position.y + 44.0), "STICK / D-PAD", HORIZONTAL_ALIGNMENT_CENTER, left_hint.size.x, 30, Palette.NAVY)
-	draw_string(font, Vector2(left_hint.position.x, left_hint.position.y + 78.0), "SECRET PICK (+1 / 0)", HORIZONTAL_ALIGNMENT_CENTER, left_hint.size.x, 24, Palette.DARK_TEAL)
-	draw_string(font, Vector2(left_hint.position.x, left_hint.position.y + 104.0), "HIDDEN UNTIL REVEAL", HORIZONTAL_ALIGNMENT_CENTER, left_hint.size.x, 20, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.65))
+	draw_string(font, Vector2(left_hint.position.x, left_hint.position.y + 36.0), "STICK / D-PAD", HORIZONTAL_ALIGNMENT_CENTER, left_hint.size.x, 30, Palette.NAVY)
+	draw_string(font, Vector2(left_hint.position.x, left_hint.position.y + 71.0), "SECRET PICK (+1 / 0)", HORIZONTAL_ALIGNMENT_CENTER, left_hint.size.x, 28, Palette.DARK_TEAL)
+	draw_string(font, Vector2(left_hint.position.x, left_hint.position.y + 104.0), "HIDDEN UNTIL REVEAL", HORIZONTAL_ALIGNMENT_CENTER, left_hint.size.x, 26, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.65))
 
 	draw_rect(right_hint, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.05), true)
 	draw_rect(right_hint, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.28), false, 2.5)
-	draw_string(font, Vector2(right_hint.position.x, right_hint.position.y + 44.0), "1 OPTIONAL WAGER", HORIZONTAL_ALIGNMENT_CENTER, right_hint.size.x, 30, Palette.NAVY)
-	draw_string(font, Vector2(right_hint.position.x, right_hint.position.y + 78.0), "A: WAGER ON (+2 / -1)", HORIZONTAL_ALIGNMENT_CENTER, right_hint.size.x, 24, Palette.RED)
-	draw_string(font, Vector2(right_hint.position.x, right_hint.position.y + 104.0), "B: WAGER OFF", HORIZONTAL_ALIGNMENT_CENTER, right_hint.size.x, 22, Palette.DARK_TEAL)
+	draw_string(font, Vector2(right_hint.position.x, right_hint.position.y + 36.0), "1 OPTIONAL WAGER", HORIZONTAL_ALIGNMENT_CENTER, right_hint.size.x, 30, Palette.NAVY)
+	draw_string(font, Vector2(right_hint.position.x, right_hint.position.y + 71.0), "A: WAGER ON (+2 / -1)", HORIZONTAL_ALIGNMENT_CENTER, right_hint.size.x, 28, Palette.RED)
+	draw_string(font, Vector2(right_hint.position.x, right_hint.position.y + 104.0), "B: WAGER OFF", HORIZONTAL_ALIGNMENT_CENTER, right_hint.size.x, 28, Palette.DARK_TEAL)
 
 
 func _draw_answer_card(rect: Rect2, dir_idx: int, answer_text: String, is_correct: bool, font: Font) -> void:
@@ -652,8 +652,8 @@ func _draw_status_strip(strip_rect: Rect2, strip_slots: Dictionary, font: Font) 
 
 	for seat_idx in _seat_order:
 		var slot: Rect2 = strip_slots[seat_idx]
-		var top_rect := Rect2(slot.position, Vector2(slot.size.x, 44.0))
-		var bot_rect := Rect2(Vector2(slot.position.x, slot.position.y + 48.0), Vector2(slot.size.x, 26.0))
+		var top_rect := Rect2(slot.position, Vector2(slot.size.x, 38.0))
+		var bot_rect := Rect2(Vector2(slot.position.x, slot.position.y + 40.0), Vector2(slot.size.x, 34.0))
 		var p_tag: String = "P%d" % (seat_idx + 1)
 
 		# Upper cue badge: strictly identical single word "LOCKED" for ANY input during PICKING
@@ -663,17 +663,17 @@ func _draw_status_strip(strip_rect: Rect2, strip_slots: Dictionary, font: Font) 
 				var b_rect: Rect2 = top_rect.grow(pulse * 5.0)
 				draw_rect(b_rect, Palette.MUSTARD, true)
 				draw_rect(b_rect, Palette.NAVY, false, 3.5)
-				draw_string(font, Vector2(b_rect.position.x, b_rect.position.y + 32.0), "%s  LOCKED" % p_tag, HORIZONTAL_ALIGNMENT_CENTER, b_rect.size.x, 26, Palette.NAVY)
+				draw_string(font, Vector2(b_rect.position.x, b_rect.position.y + 28.0), "%s  LOCKED" % p_tag, HORIZONTAL_ALIGNMENT_CENTER, b_rect.size.x, 26, Palette.NAVY)
 			else:
 				draw_rect(top_rect, Palette.PAPER, true)
 				draw_rect(top_rect, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.35), false, 2.0)
-				draw_string(font, Vector2(top_rect.position.x, top_rect.position.y + 31.0), "%s  ..." % p_tag, HORIZONTAL_ALIGNMENT_CENTER, top_rect.size.x, 24, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.48))
+				draw_string(font, Vector2(top_rect.position.x, top_rect.position.y + 28.0), "%s  ..." % p_tag, HORIZONTAL_ALIGNMENT_CENTER, top_rect.size.x, 24, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.48))
 		else:
 			var pick: int = int(_secret.get_choice(seat_idx, SecretChoice.DIR_NONE))
 			if pick == SecretChoice.DIR_NONE:
 				draw_rect(top_rect, Palette.RED, true)
 				draw_rect(top_rect, Palette.NAVY, false, 3.0)
-				draw_string(font, Vector2(top_rect.position.x, top_rect.position.y + 31.0), "%s  NO PICK" % p_tag, HORIZONTAL_ALIGNMENT_CENTER, top_rect.size.x, 24, Palette.PAPER)
+				draw_string(font, Vector2(top_rect.position.x, top_rect.position.y + 28.0), "%s  NO PICK" % p_tag, HORIZONTAL_ALIGNMENT_CENTER, top_rect.size.x, 24, Palette.PAPER)
 			else:
 				var q: Dictionary = _current_question()
 				var hit: bool = pick == int(q["correct"])
@@ -682,7 +682,7 @@ func _draw_status_strip(strip_rect: Rect2, strip_slots: Dictionary, font: Font) 
 				var label: String = "%s  %s" % [p_tag, DIR_LABELS[pick]]
 				draw_rect(top_rect, bg, true)
 				draw_rect(top_rect, Palette.NAVY, false, 3.0)
-				draw_string(font, Vector2(top_rect.position.x, top_rect.position.y + 31.0), label, HORIZONTAL_ALIGNMENT_CENTER, top_rect.size.x, 24, Palette.PAPER)
+				draw_string(font, Vector2(top_rect.position.x, top_rect.position.y + 28.0), label, HORIZONTAL_ALIGNMENT_CENTER, top_rect.size.x, 24, Palette.PAPER)
 
 		# Lower wager token availability indicator (never leaks armed status during PICKING)
 		var avail: bool = bool(_wager_available.get(seat_idx, false))
@@ -690,17 +690,17 @@ func _draw_status_strip(strip_rect: Rect2, strip_slots: Dictionary, font: Font) 
 		if show_armed:
 			draw_rect(bot_rect, Palette.MUSTARD, true)
 			draw_rect(bot_rect, Palette.NAVY, false, 2.0)
-			draw_string(font, Vector2(bot_rect.position.x, bot_rect.position.y + 20.0), "WAGER!", HORIZONTAL_ALIGNMENT_CENTER, bot_rect.size.x, 20, Palette.NAVY)
+			draw_string(font, Vector2(bot_rect.position.x, bot_rect.position.y + 27.0), "WAGER!", HORIZONTAL_ALIGNMENT_CENTER, bot_rect.size.x, 28, Palette.NAVY)
 		elif avail:
 			var w_bg: Color = Palette.MUSTARD if reminder_on else Color(Palette.DARK_TEAL.r, Palette.DARK_TEAL.g, Palette.DARK_TEAL.b, 0.14)
 			var w_fg: Color = Palette.NAVY if reminder_on else Palette.DARK_TEAL
 			draw_rect(bot_rect, w_bg, true)
 			draw_rect(bot_rect, Palette.DARK_TEAL, false, 2.0)
-			draw_string(font, Vector2(bot_rect.position.x, bot_rect.position.y + 20.0), "WAGER READY", HORIZONTAL_ALIGNMENT_CENTER, bot_rect.size.x, 18, w_fg)
+			draw_string(font, Vector2(bot_rect.position.x, bot_rect.position.y + 27.0), "WAGER READY", HORIZONTAL_ALIGNMENT_CENTER, bot_rect.size.x, 28, w_fg)
 		else:
 			draw_rect(bot_rect, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.08), true)
 			draw_rect(bot_rect, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.28), false, 1.5)
-			draw_string(font, Vector2(bot_rect.position.x, bot_rect.position.y + 20.0), "SPENT", HORIZONTAL_ALIGNMENT_CENTER, bot_rect.size.x, 18, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.45))
+			draw_string(font, Vector2(bot_rect.position.x, bot_rect.position.y + 27.0), "SPENT", HORIZONTAL_ALIGNMENT_CENTER, bot_rect.size.x, 28, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.45))
 
 
 func _draw_effects_layer() -> void:
@@ -713,10 +713,10 @@ func _draw_effects_layer() -> void:
 			var base_pos: Vector2 = _revealed_wager_seats[seat_idx]
 			var badge_pos := base_pos + Vector2(0.0, 24.0)
 			_effects_layer.draw_set_transform(badge_pos, deg_to_rad(-6.0), Vector2(scale_f, scale_f))
-			var box := Rect2(Vector2(-36.0, -12.0), Vector2(72.0, 22.0))
+			var box := Rect2(Vector2(-36.0, -14.0), Vector2(72.0, 28.0))
 			_effects_layer.draw_rect(box, Palette.MUSTARD, true)
 			_effects_layer.draw_rect(box, Palette.NAVY, false, 2.5)
-			_effects_layer.draw_string(font, Vector2(box.position.x, 6.0), "WAGER!", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 18, Palette.NAVY)
+			_effects_layer.draw_string(font, Vector2(box.position.x, 8.0), "WAGER!", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 24, Palette.NAVY)
 			_effects_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# Rising signed score delta callouts in the clean band above bottom SeatPlates

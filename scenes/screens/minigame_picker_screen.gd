@@ -75,7 +75,6 @@ func _ready() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.follow_focus = true # D-pad browsing has to scroll the list
 	root.add_child(scroll)
 
 	_list_box = GridContainer.new()
@@ -87,6 +86,8 @@ func _ready() -> void:
 
 	_rebuild_list()
 	_focus_first_game.call_deferred()
+	# D-pad browsing has to scroll the list, but following the first focus, before the cards have a size, jumps to the end.
+	scroll.set_deferred("follow_focus", true)
 
 
 func _focus_first_game() -> void:

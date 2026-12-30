@@ -6,7 +6,7 @@ This project is structured to scale cleanly across **all 104 minigames** in [Par
 
 1. **Data-driven catalog (`data/minigames.json`)**
    - All 104 games live in one structured registry generated from `docs/design/Party-Game-List.html` via `tools/sync_catalog.py`.
-   - Each game records its catalog index (`1..96`, keeping the 3 merged pairs), slug, display title, supported player counts, duration, format, genre, rule text, scene path, and implementation `status` (`planned`, `prototype`, `playable`).
+   - Each game records its catalog index (`1..107`; 64, 73 and 74 were merged into other games), slug, display title, supported player counts, duration, format, genre, rule text, scene path, and implementation `status` (`planned`, `prototype`, `playable`).
    - Optional hand-written keys survive a re-sync: `intro_objective` (ribbon text) and `by_count` (a different format or scoring at some player counts, e.g. `{"3": {"format": "Free-for-all", "scoring_mode": "Individual"}}`).
    - Adding a minigame never requires editing core match/menu logic—scaffold it with `tools/new_minigame.py <idx>` and implement its scene.
 
@@ -44,7 +44,7 @@ docs/
 minigames/
   _template/      Copy-ready MinigameBase starter scene + script
   _sandbox/       Playable fallback stub round for testing any planned game in the loop
-  NNN_slug/       One isolated folder per implemented minigame (001..096)
+  NNN_slug/       One isolated folder per implemented minigame (001..107)
 scenes/
   main.tscn       Root viewport, active screen slot, and stamp/peel transition overlay
   components/     Reusable visual widgets (CharacterRig, SeatPlate, PizzaWheel, ScreenTransition)

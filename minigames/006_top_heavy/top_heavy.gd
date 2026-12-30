@@ -127,7 +127,7 @@ func _on_minigame_setup() -> void:
 			var rig: CharacterRig = CHARACTER_RIG_SCENE.instantiate() as CharacterRig
 			add_child(rig)
 			rig.z_index = ArenaController.Z_FOREGROUND
-			var rx: float = rect.position.x + (48.0 if m_i == 0 else rect.size.x - 48.0)
+			var rx: float = rect.position.x + (34.0 if m_i == 0 else rect.size.x - 34.0)
 			rig.position = Vector2(rx, rect.position.y + 62.0)
 			rig.configure(str(seat.get("character_id", "bolt")), sidx, true, 0.34)
 			_rigs[sidx] = rig
@@ -471,12 +471,16 @@ func _draw_bay(bay: Dictionary, best_h: int, font: Font) -> void:
 	var is_leader: bool = best_h > 0 and int(bay["height_cm"]) == best_h
 	draw_string(font, Vector2(head.position.x, head.position.y + 42.0), height_txt, HORIZONTAL_ALIGNMENT_CENTER, head.size.x, 38, Palette.RED if is_leader else Palette.NAVY)
 	if seats.size() > 1:
-		var left_role: String = "DROP" if d_slot == 0 else "SLIDE"
-		var right_role: String = "SLIDE" if d_slot == 0 else "DROP"
-		var rem_swap: int = PIECES_PER_SWAP - int(bay["drops_since_swap"])
-		draw_string(font, Vector2(head.position.x, head.position.y + 76.0), "P%d:%s  |  SWAP:%d  |  P%d:%s" % [int(seats[0]) + 1, left_role, rem_swap, int(seats[1]) + 1, right_role], HORIZONTAL_ALIGNMENT_CENTER, head.size.x, 20, Palette.DARK_TEAL)
+		var pill_w: float = (head.size.x - 2.0 * 62.0 - 10.0) * 0.5
+		for slot in range(2):
+			var is_dropper: bool = slot == d_slot
+			var pill := Rect2(head.position + Vector2(62.0 + float(slot) * (pill_w + 10.0), 50.0), Vector2(pill_w, 36.0))
+			draw_rect(pill, Palette.RED if is_dropper else Palette.DARK_TEAL, true)
+			draw_rect(pill, Palette.NAVY, false, 3.0)
+			draw_string(font, pill.position + Vector2(0.0, 28.0), "P%d %s" % [int(seats[slot]) + 1, "DROP" if is_dropper else "SLIDE"], HORIZONTAL_ALIGNMENT_CENTER, pill_w, 28, Palette.PAPER)
+		draw_string(font, Vector2(r.position.x, r.end.y - 6.0), "SWAP IN %d" % (PIECES_PER_SWAP - int(bay["drops_since_swap"])), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, Palette.NAVY)
 	else:
-		draw_string(font, Vector2(head.position.x, head.position.y + 76.0), "P%d SOLO TOWER" % (int(seats[0]) + 1), HORIZONTAL_ALIGNMENT_CENTER, head.size.x, 22, Palette.DARK_TEAL)
+		draw_string(font, Vector2(head.position.x, head.position.y + 76.0), "P%d SOLO TOWER" % (int(seats[0]) + 1), HORIZONTAL_ALIGNMENT_CENTER, head.size.x, 28, Palette.DARK_TEAL)
 
 	# Height ruler ticks inside bay
 	var cart_y: float = r.end.y - 46.0
@@ -510,8 +514,10 @@ func _draw_bay(bay: Dictionary, best_h: int, font: Font) -> void:
 		var frac: float = clampf(y_loc / maxf(100.0, stack_h), 0.1, 1.0)
 		var bx: float = cart_x + float(blk["offset_x"]) + sin(tilt_rad) * y_loc * 0.55
 		var by: float = cart_top_y - y_loc + camera_shift
-		if by > head.end.y + 20.0 and by < r.end.y - 10.0:
-			_draw_furniture_block(Vector2(bx, by), float(blk["w"]), float(blk["h"]), int(blk["color_idx"]), str(blk["name"]), tilt_rad * frac, font)
+		var top_y: float = by - float(blk["h"]) * 0.5
+		var shown_h: float = minf(float(blk["h"]), cart_top_y - top_y) # the rest has scrolled below the cart
+		if by > head.end.y + 20.0 and shown_h > 4.0:
+			_draw_furniture_block(Vector2(bx, top_y + shown_h * 0.5), float(blk["w"]), shown_h, int(blk["color_idx"]), str(blk["name"]), tilt_rad * frac, font)
 
 	# Sliding wheeled foundation cart
 	var cart_rect := Rect2(Vector2(cart_x - CART_WIDTH * 0.5, cart_top_y), Vector2(CART_WIDTH, CART_HEIGHT))

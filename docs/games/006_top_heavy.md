@@ -19,7 +19,7 @@
 | Scoring | `Pairs` |
 | Genre | `Building` |
 | Intro Objective | `Drop odd furniture, slide the base, swap every three pieces.` |
-| Controls Hint | `DROPPER: Stick + A Drop   SLIDER: Stick Slide Base` |
+| Controls Hint | `DROPPER: Stick, A Drop, B Rotate   SLIDER: Stick Slide Base` |
 
 ---
 

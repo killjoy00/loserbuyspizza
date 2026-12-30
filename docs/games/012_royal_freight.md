@@ -96,7 +96,7 @@
 
 - **Round End Triggers:** Either team delivers `CRATES_TO_WIN` crates, pushes the Freight Cart all the way home, or wins `DUELS_TO_WIN` captain duels (at `>= DUEL_MIN_PLAYERS` only) — followed by a crisp `WIN_HOLD_SEC` banner beat — OR `ROUND_DURATION` expires.
 - **Bottom `SeatPlate` Metric:** Team's highest win-condition progress percentage (up to `MAX_BAR_PERCENT`).
-- **Final Ranking (1st → Last):** Explicit `Fixed Teams` scoring via `finish_with_current_scores()` (winning team gets `MAX_BAR_PERCENT` vs losing team's best progress bar; `RoundResult` awards standard `Fixed Teams` match points).
+- **Final Ranking (1st → Last):** Explicit `Fixed Teams` scoring via `finish_with_current_scores()` (winning team gets `MAX_BAR_PERCENT` vs losing team's best progress bar), or `finish_with_sort_keys()` on timeout (best bar, then second-highest bar; `RoundResult` awards standard `Fixed Teams` match points).
 - **In-Round Tiebreakers:** On timeout, if both teams' highest progress bars tie, second-highest bar breaks the tie before sharing a draw.
 
 ---
