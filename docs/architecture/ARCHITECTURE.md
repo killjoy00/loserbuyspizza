@@ -7,12 +7,15 @@ This project is structured to scale cleanly across **all 104 minigames** in [Par
 1. **Data-driven catalog (`data/minigames.json`)**
    - All 104 games live in one structured registry generated from `docs/design/Party-Game-List.html` via `tools/sync_catalog.py`.
    - Each game records its catalog index (`1..96`, keeping the 3 merged pairs), slug, display title, supported player counts, duration, format, genre, rule text, scene path, and implementation `status` (`planned`, `prototype`, `playable`).
+   - Optional hand-written keys survive a re-sync: `intro_objective` (ribbon text) and `by_count` (a different format or scoring at some player counts, e.g. `{"3": {"format": "Free-for-all", "scoring_mode": "Individual"}}`).
    - Adding a minigame never requires editing core match/menu logic—scaffold it with `tools/new_minigame.py <idx>` and implement its scene.
 
 2. **One Base Contract (`scripts/core/minigame_base.gd`)**
    - Every minigame extends `MinigameBase`.
    - `GameplayHost` (`scenes/screens/gameplay_host.tscn`) owns the shared chrome: intro red ribbon, top-center stopwatch, bottom P1–P8 seat plates in fixed seat order, pause/abort, and bot injection.
    - Minigames never build their own HUD or transition logic; they emit `score_changed` / `round_finished` and return a standardized `RoundResult`.
+   - Gameplay runs on the physics tick. Draw gameplay randomness from `rng` and cosmetic randomness from `fx_rng`, so an all-bot round replays from the `round_seed` that `GameplayHost` prints.
+   - Rank by more than the plate score (survival time, secondary tiebreaks) with `finish_with_sort_keys()`.
 
 3. **Shared Gameplay Primitives (`scripts/shared/`)**
    - Across 104 games, mechanics cluster around a handful of shared systems (top-down/isometric movement + knockback, arena framing, bot input stubs, projectiles, hazards).
@@ -52,6 +55,7 @@ scripts/
   shared/         Reusable arena, movement, and bot components shared across the 104 games
 tools/
   sync_catalog.py Syncs data/minigames.json from docs/design/Party-Game-List.html
+  smoke/run.sh    Plays every built game headless with bots (CI runs this before deploying)
   new_minigame.py Scaffolds minigames/NNN_slug/ for any catalog ID and updates status
 ```
 

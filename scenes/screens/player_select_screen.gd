@@ -75,7 +75,7 @@ func _ready() -> void:
 	footer.add_child(hint)
 
 	var btn_join := Button.new()
-	btn_join.text = "← BACK TO PIZZA"
+	btn_join.text = "BACK TO PIZZA"
 	Palette.style_button(btn_join, 32, false)
 	btn_join.pressed.connect(func() -> void:
 		SceneRouter.go_to("join", "peel")
@@ -83,16 +83,23 @@ func _ready() -> void:
 	footer.add_child(btn_join)
 
 	var btn_go := Button.new()
-	btn_go.text = "START MATCH ▶"
+	btn_go.text = "START MATCH"
 	Palette.style_button(btn_go, 34, true)
 	btn_go.pressed.connect(func() -> void:
+		if SceneRouter.is_busy():
+			return
 		SessionManager.ensure_minimum_demo_players(4)
 		for s in SessionManager.get_claimed_seats():
 			SessionManager.set_seat_ready(int(s["seat_index"]), true)
+			if not bool(s["ready"]): # pick already locked by someone else
+				s["character_id"] = SessionManager.get_first_unused_character_id()
+				SessionManager.set_seat_ready(int(s["seat_index"]), true)
 		SessionManager.prepare_next_match_round()
 		SceneRouter.go_to("gameplay", "stamp")
 	)
 	footer.add_child(btn_go)
+	for b: Button in find_children("*", "Button", true, false):
+		b.focus_mode = Control.FOCUS_NONE
 
 	_refresh_cards()
 
@@ -153,7 +160,7 @@ func _build_character_card(c: CharacterData, index: int) -> PanelContainer:
 	return panel
 
 
-func _process(_delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	var all_chars := Palette.get_all_characters()
 	if all_chars.is_empty():
 		return
@@ -185,6 +192,9 @@ func _process(_delta: float) -> void:
 					SessionManager.set_seat_ready(sidx, true)
 		elif InputRouter.is_secondary_just_pressed(sidx):
 			SessionManager.set_seat_ready(sidx, false)
+
+	if SessionManager.are_all_claimed_ready():
+		SceneRouter.go_to("join", "peel") # back to the pizza, which runs the countdown
 
 
 func _refresh_cards() -> void:

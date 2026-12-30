@@ -196,3 +196,31 @@
 - [ ] **PASS if:** Entering a Vent as `THIEF` teleports to the partner Vent and enforces `VENT_COOLDOWN`; `CHASER`s touching a Vent do not teleport.
 - [ ] **PASS if:** If two `CHASER`s touch the `THIEF` on the same frame, exactly one becomes `THIEF_PHASE` (zero duplicate thieves).
 - [ ] **PASS if:** Disconnecting the active `THIEF` transfers the loot bag to the nearest connected `CHASER` after `THIEF_DISCONNECT_TIMEOUT`.
+
+---
+
+## Review Notes (Open, Not Applied)
+
+*Suggestions from the pre-game-#2 review. Nothing here is part of the spec until it is moved into a section above.*
+
+*From reading the spec unless marked as measured. Nothing here has been simulated, and replacement values are untested.*
+
+**Rules**
+
+- **Chasers can camp both Lit Doors,** because a door only moves when it is scored. Relocate unscored doors after about `6 s`.
+- **The leader can stall.** The thief is faster than every chaser at every player count (`3%` at 3 players, `14%` at 8), only the thief can score, and time held as thief breaks ties. Slow the thief gradually until they reach a door.
+- **Leaving wall-phase can drop the thief onto a chaser.** Add about `0.4 s` of tag immunity after `THIEF_PHASE` ends.
+- **Phase exit has two rules.** Section 4 says "nearest open corridor center"; Section 11 says "shortest axis". Pick one.
+
+**Layout**
+
+- **Characters are too big for the maze (measured).** At `84 px` tiles, a character is about `1.55` tiles tall and wider than the corridor, so players in neighboring rows overlap heavily. Use fewer, larger tiles.
+
+**Shared code this can now use**
+
+- Secondary tiebreak: `finish_with_sort_keys({seat: [doors, seconds_as_thief]})`.
+- `THIEF_DISCONNECT_TIMEOUT`: `is_seat_connected(seat_index)`.
+
+**Before building**
+
+- `data/minigames.json` still has the generic controls hint for this game. Copy the one from Section 1 and add `"intro_objective"`.

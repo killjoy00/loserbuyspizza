@@ -24,6 +24,8 @@ var earlier_shortlist: bool = false
 var controls_hint: String = "STICK: Move   A: Action"
 var scene_path: String = ""
 var status: String = "planned" # planned | prototype | playable
+var intro_objective: String = "" # 10 words max, shown on the ribbon
+var by_count: Dictionary = {} # "3" -> {"format": ..., "scoring_mode": ...}
 
 
 static func from_dict(data: Dictionary) -> MinigameMeta:
@@ -52,7 +54,17 @@ static func from_dict(data: Dictionary) -> MinigameMeta:
 	m.controls_hint = str(data.get("controls_hint", "STICK: Move   A: Action"))
 	m.scene_path = str(data.get("scene_path", ""))
 	m.status = str(data.get("status", "planned"))
+	m.intro_objective = str(data.get("intro_objective", ""))
+	m.by_count = data.get("by_count", {})
 	return m
+
+
+func format_for(count: int) -> String:
+	return str(by_count.get(str(count), {}).get("format", format))
+
+
+func scoring_for(count: int) -> String:
+	return str(by_count.get(str(count), {}).get("scoring_mode", scoring_mode))
 
 
 func supports_player_count(count: int) -> bool:

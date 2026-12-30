@@ -15,6 +15,7 @@ var _intro_ribbon: PanelContainer
 var _intro_title: Label
 var _intro_rule: Label
 var _plates_row: HBoxContainer
+var _pad_banner: Label
 var _plates_by_seat: Dictionary = {}
 
 var _intro_timer: float = INTRO_DURATION
@@ -79,6 +80,24 @@ func _build_hud() -> void:
 	_hud_layer.add_child(_plates_row)
 
 
+	_pad_banner = Label.new()
+	_pad_banner.position = Vector2(1110, 26)
+	_pad_banner.visible = false
+	_pad_banner.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.RED, Palette.NAVY, 5, 4, 24, 8))
+	Palette.style_label(_pad_banner, 34, Palette.PAPER)
+	_hud_layer.add_child(_pad_banner)
+	InputRouter.seat_connection_changed.connect(_on_seat_connection_changed)
+	_on_seat_connection_changed(-1, true) # a pad may already be out when the round loads
+
+
+func _on_seat_connection_changed(_seat_index: int, _connected: bool) -> void:
+	var waiting: Array = InputRouter.get_waiting_seats()
+	waiting.sort()
+	_pad_banner.visible = not waiting.is_empty()
+	if _pad_banner.visible:
+		_pad_banner.text = "P%d LOST A PAD: PRESS A TO REJOIN" % (int(waiting[0]) + 1)
+
+
 func _mount_current_minigame() -> void:
 	var meta := SessionManager.current_minigame
 	if meta == null:
@@ -98,11 +117,14 @@ func _mount_current_minigame() -> void:
 	_minigame_mount.add_child(_minigame)
 	_minigame.score_changed.connect(_on_score_changed)
 	_minigame.round_finished.connect(_on_round_finished)
-	_minigame.setup_round(meta, seats)
+	var round_seed: int = randi()
+	print("round_seed=%d game=#%d seats=%d" % [round_seed, meta.catalog_idx, seats.size()]) # replay key
+	_minigame.setup_round(meta, seats, round_seed)
 
 	var prefix := "TIEBREAKER · " if SessionManager.tiebreaker_active else ""
 	_intro_title.text = prefix + meta.title.to_upper()
-	_intro_rule.text = "%s\n%s" % [meta.rule, meta.controls_hint]
+	var objective: String = meta.intro_objective if not meta.intro_objective.is_empty() else meta.rule
+	_intro_rule.text = "%s\n%s" % [objective, meta.controls_hint]
 	_update_stopwatch(float(meta.duration_sec))
 
 	for seat in seats:

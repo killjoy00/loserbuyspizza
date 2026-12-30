@@ -50,13 +50,15 @@ func _ready() -> void:
 	var match_done := SessionManager.is_match_over()
 	var btn_next := Button.new()
 	if match_done:
-		btn_next.text = "SETTLE THE BILL ▶"
+		btn_next.text = "SETTLE THE BILL"
 	elif SessionManager.tiebreaker_active:
-		btn_next.text = "SUDDEN-DEATH TIEBREAKER ▶"
+		btn_next.text = "SUDDEN-DEATH TIEBREAKER"
 	else:
-		btn_next.text = "NEXT ROUND ▶"
+		btn_next.text = "NEXT ROUND"
 	Palette.style_button(btn_next, 42, true)
 	btn_next.pressed.connect(func() -> void:
+		if SceneRouter.is_busy():
+			return
 		if match_done:
 			SceneRouter.go_to("finale", "stamp")
 		else:
@@ -64,7 +66,11 @@ func _ready() -> void:
 			SceneRouter.go_to("gameplay", "peel")
 	)
 	left.add_child(btn_next)
-	btn_next.grab_focus()
+	btn_next.disabled = true # 1.5 s read before a masher can skip it
+	create_tween().tween_callback(func() -> void:
+		btn_next.disabled = false
+		btn_next.grab_focus()
+	).set_delay(1.5)
 
 	# Right side: Loser reacting on the cracked slice + stamp
 	var rig := CHARACTER_RIG_SCENE.instantiate() as CharacterRig

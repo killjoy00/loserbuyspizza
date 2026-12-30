@@ -9,7 +9,7 @@ const MAX_SEATS: int = 8
 
 # Match configuration
 var rounds_per_match: int = 5
-var include_stubs: bool = true
+var include_stubs: bool = false
 var sudden_death_tiebreaker: bool = true
 
 # Seat records indexed 0..7
@@ -172,8 +172,7 @@ func are_all_claimed_ready() -> bool:
 func ensure_minimum_demo_players(target_count: int = 4) -> void:
 	if get_claimed_seats().size() >= 2:
 		return
-	claim_seat_for_device(InputRouter.DEVICE_KB_1)
-	set_seat_ready(0, true)
+	set_seat_ready(claim_seat_for_device(InputRouter.last_confirm_device), true)
 	while get_claimed_seats().size() < clampi(target_count, 2, MAX_SEATS):
 		add_bot_seat()
 
@@ -191,15 +190,20 @@ func start_new_match() -> void:
 	for s in seats:
 		s["total_score"] = 0
 		s["last_round_delta"] = 0
+		s["ready"] = bool(s["is_bot"]) # otherwise PLAY after a match auto-starts in 3 seconds
 	standings_changed.emit()
 
 
-func start_single_minigame(meta: MinigameMeta) -> void:
-	ensure_minimum_demo_players(clampi(meta.player_counts[0] if not meta.player_counts.is_empty() else 4, 2, MAX_SEATS))
+func start_single_minigame(meta: MinigameMeta) -> bool:
+	ensure_minimum_demo_players(4)
+	while not meta.supports_player_count(get_claimed_seats().size()): # top up with bots to a legal headcount
+		if add_bot_seat() == -1:
+			return false
 	start_new_match()
 	is_single_minigame_mode = true
 	current_round_number = 1
 	current_minigame = meta
+	return true
 
 
 func prepare_next_match_round() -> MinigameMeta:
@@ -265,6 +269,9 @@ func get_ranked_seats() -> Array[Dictionary]:
 		var db: int = int(b["last_round_delta"])
 		if da != db:
 			return da > db
+		# MATCH_RULES tiebreak 1: whoever already holds the bill keeps it.
+		if int(a["seat_index"]) == current_last_place_seat or int(b["seat_index"]) == current_last_place_seat:
+			return int(b["seat_index"]) == current_last_place_seat
 		return int(a["seat_index"]) < int(b["seat_index"])
 	)
 	return claimed

@@ -6,6 +6,14 @@ extends Node2D
 ## - Thick navy contour with thin cream edge outside it
 ## - Default neutral height >= 130 px at 1080p (>= 12% viewport height)
 
+const NEUTRAL_HEIGHT: float = 136.0 # core silhouette to feet at visual_scale 1.0; still >= 130 px at 0.96
+const FEET_Y: float = 62.0
+# Measured core height of each drawn shape, contour included, accessory excluded.
+const DRAWN_HEIGHT: Dictionary = {
+	"cube": 113.0, "sphere": 120.0, "pyramid": 129.0, "diamond": 131.0, "star": 135.0, "hexagon": 118.0,
+	"half_dome": 119.0, "octagon": 109.0, "open_ring": 118.0, "cylinder": 121.0, "plus": 117.0, "crescent": 119.0,
+}
+
 @export var character_id: String = "bolt"
 @export var seat_index: int = -1
 @export var show_seat_tag: bool = true
@@ -56,10 +64,11 @@ func _draw() -> void:
 	elif pose == "loss":
 		bob = sin(_time * 18.0) * 1.5
 
-	var s: float = visual_scale
+	var s: float = visual_scale * NEUTRAL_HEIGHT / float(DRAWN_HEIGHT.get(_data.shape, 120.0))
+	var ground: float = FEET_Y * (visual_scale - s) # every character's feet land on the same line
 	var sx: float = _squash.x * s
 	var sy: float = _squash.y * s
-	draw_set_transform(Vector2(0.0, bob * s), 0.0, Vector2(sx, sy))
+	draw_set_transform(Vector2(0.0, bob * s + ground), 0.0, Vector2(sx, sy))
 
 	var body_col: Color = _data.color
 	var face_col: Color = Palette.PAPER if _data.shape == "crescent" else Palette.NAVY
@@ -91,7 +100,7 @@ func _draw() -> void:
 	_draw_accessory(_data.accessory)
 
 	# Seat pointer tag (P1-P8) drawn un-squashed above head
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(s, s))
+	draw_set_transform(Vector2(0.0, ground), 0.0, Vector2(s, s))
 	if show_seat_tag and seat_index >= 0:
 		_draw_seat_tag(body_col, _data.get_contrast_color())
 
@@ -268,7 +277,7 @@ func _build_body_polygon(shape_name: String) -> PackedVector2Array:
 			var pts := PackedVector2Array()
 			for i in range(15):
 				var angle: float = PI + float(i) * PI / 14.0
-				pts.append(Vector2(cos(angle) * 48.0, sin(angle) * 48.0 + 34.0))
+				pts.append(Vector2(cos(angle) * 54.0, sin(angle) * 82.0 + 34.0))
 			return pts
 		"octagon":
 			# Wide squat octagon so Gus reads distinctly from Chip's hexagon

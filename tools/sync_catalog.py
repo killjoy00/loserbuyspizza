@@ -94,8 +94,7 @@ def main() -> None:
             "All together": "Co-op",
         }.get(fmt, "Individual")
 
-        minigames.append(
-            {
+        generated = {
                 "catalog_idx": idx,
                 "aliases": aliases,
                 "catalog_id": catalog_id,
@@ -119,7 +118,9 @@ def main() -> None:
                 "scene_path": prev_entry.get("scene_path", default_scene),
                 "status": status,
             }
-        )
+        # Keep hand-authored keys (intro_objective, by_count, ...) that the HTML does not know about.
+        extras = {k: v for k, v in prev_entry.items() if k not in generated}
+        minigames.append({**generated, **extras})
 
     minigames.sort(key=lambda item: item["catalog_idx"])
 

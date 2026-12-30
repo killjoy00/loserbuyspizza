@@ -14,8 +14,9 @@ const DEADZONE: float = 0.28
 # seat_index (0..7) -> device_id (joypad id >= 0, or DEVICE_KB_1 / DEVICE_KB_2)
 var _seat_to_device: Dictionary = {}
 var _device_to_seat: Dictionary = {}
-# Remember disconnected joypad GUID/name per seat to keep seat continuity on reconnect.
-var _disconnected_seat_guid: Dictionary = {}
+var _identity_by_seat: Dictionary = {} # seat -> id captured while the pad is still connected
+var last_confirm_device: int = DEVICE_KB_1 # whoever launches from the picker becomes P1
+var _waiting_seats: Dictionary = {} # seat -> identity it is waiting for
 
 # Edge-triggered button states per device_id
 var _prev_state: Dictionary = {}
@@ -23,20 +24,34 @@ var _curr_state: Dictionary = {}
 
 
 func _ready() -> void:
+	# Godot 4.3's built-in ui_accept / ui_cancel have no joypad button.
+	_add_pad_button(&"ui_accept", JOY_BUTTON_A)
+	_add_pad_button(&"ui_cancel", JOY_BUTTON_B)
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 
 
-func _process(_delta: float) -> void:
-	var devices := get_all_active_device_ids()
-	for dev_id in devices:
-		var prev: Dictionary = _curr_state.get(dev_id, {})
-		_prev_state[dev_id] = prev
-		var curr: Dictionary = _sample_device_buttons(dev_id)
-		_curr_state[dev_id] = curr
+func _add_pad_button(action: StringName, button: JoyButton) -> void:
+	var ev := InputEventJoypadButton.new()
+	ev.device = -1 # any pad
+	ev.button_index = button
+	InputMap.action_add_event(action, ev)
 
-		# Emit join request when an unassigned device presses A / confirm
-		if not _device_to_seat.has(dev_id) and bool(curr.get("confirm", false)) and not bool(prev.get("confirm", false)):
+
+func _physics_process(_delta: float) -> void:
+	for dev_id in get_all_active_device_ids():
+		var prev: Dictionary = _curr_state.get(dev_id, {})
+		var curr: Dictionary = _sample_device_buttons(dev_id)
+		_prev_state[dev_id] = prev
+		_curr_state[dev_id] = curr
+		if not curr["confirm"] or prev.get("confirm", false):
+			continue
+		last_confirm_device = dev_id
+		if _device_to_seat.has(dev_id):
+			continue
+		if _waiting_seats.is_empty() or dev_id < 0:
 			device_join_requested.emit(dev_id)
+		else:
+			_bind(_waiting_seats.keys().min(), dev_id) # banner asks this seat to press A
 
 
 func get_all_active_device_ids() -> Array[int]:
@@ -53,11 +68,32 @@ func assign_device_to_seat(device_id: int, seat_index: int) -> bool:
 		return false
 	if _seat_to_device.has(seat_index):
 		return false
+	_bind(seat_index, device_id)
+	return true
+
+
+func _bind(seat_index: int, device_id: int) -> void:
 	_seat_to_device[seat_index] = device_id
 	_device_to_seat[device_id] = seat_index
-	_disconnected_seat_guid.erase(seat_index)
+	_identity_by_seat[seat_index] = _device_identity(device_id)
+	_waiting_seats.erase(seat_index)
 	seat_connection_changed.emit(seat_index, true)
-	return true
+
+
+## Every Steam virtual pad shares one GUID, so prefer Steam's own slot index.
+func _device_identity(device_id: int) -> String:
+	if device_id < 0:
+		return "kb%d" % device_id
+	var slot: int = int(Input.get_joy_info(device_id).get("steam_input_index", -1))
+	return "steam%d" % slot if slot >= 0 else Input.get_joy_guid(device_id)
+
+
+func is_seat_connected(seat_index: int) -> bool:
+	return _seat_to_device.has(seat_index)
+
+
+func get_waiting_seats() -> Array:
+	return _waiting_seats.keys()
 
 
 func unassign_seat(seat_index: int) -> void:
@@ -65,13 +101,13 @@ func unassign_seat(seat_index: int) -> void:
 		var dev_id: int = int(_seat_to_device[seat_index])
 		_device_to_seat.erase(dev_id)
 		_seat_to_device.erase(seat_index)
-	_disconnected_seat_guid.erase(seat_index)
+	_waiting_seats.erase(seat_index)
 
 
 func clear_all_assignments() -> void:
 	_seat_to_device.clear()
 	_device_to_seat.clear()
-	_disconnected_seat_guid.clear()
+	_waiting_seats.clear()
 
 
 func get_seat_for_device(device_id: int) -> int:
@@ -131,6 +167,21 @@ func is_dir_just_pressed(seat_index: int, dir_name: String) -> bool:
 	return _was_just_pressed(seat_index, dir_name)
 
 
+## button: confirm, cancel, x, y, lb, rb, lt, rt, start, left, right, up, down
+func is_just_pressed(seat_index: int, button: String) -> bool:
+	return _was_just_pressed(seat_index, button)
+
+
+func is_held(seat_index: int, button: String) -> bool:
+	return bool(_curr_state.get(get_device_for_seat(seat_index), {}).get(button, false))
+
+
+func rumble(seat_index: int, weak: float, strong: float, sec: float) -> void:
+	var dev_id: int = get_device_for_seat(seat_index)
+	if dev_id >= 0:
+		Input.start_joy_vibration(dev_id, weak, strong, sec)
+
+
 func _was_just_pressed(seat_index: int, key: String) -> bool:
 	if not _seat_to_device.has(seat_index):
 		return false
@@ -164,6 +215,13 @@ func _sample_device_buttons(dev_id: int) -> Dictionary:
 	return {
 		"confirm": Input.is_joy_button_pressed(dev_id, JOY_BUTTON_A),
 		"cancel": Input.is_joy_button_pressed(dev_id, JOY_BUTTON_B),
+		"x": Input.is_joy_button_pressed(dev_id, JOY_BUTTON_X),
+		"y": Input.is_joy_button_pressed(dev_id, JOY_BUTTON_Y),
+		"lb": Input.is_joy_button_pressed(dev_id, JOY_BUTTON_LEFT_SHOULDER),
+		"rb": Input.is_joy_button_pressed(dev_id, JOY_BUTTON_RIGHT_SHOULDER),
+		"lt": Input.get_joy_axis(dev_id, JOY_AXIS_TRIGGER_LEFT) > 0.5,
+		"rt": Input.get_joy_axis(dev_id, JOY_AXIS_TRIGGER_RIGHT) > 0.5,
+		"start": Input.is_joy_button_pressed(dev_id, JOY_BUTTON_START),
 		"left": Input.is_joy_button_pressed(dev_id, JOY_BUTTON_DPAD_LEFT) or sx < -0.55,
 		"right": Input.is_joy_button_pressed(dev_id, JOY_BUTTON_DPAD_RIGHT) or sx > 0.55,
 		"up": Input.is_joy_button_pressed(dev_id, JOY_BUTTON_DPAD_UP) or sy < -0.55,
@@ -172,20 +230,18 @@ func _sample_device_buttons(dev_id: int) -> Dictionary:
 
 
 func _on_joy_connection_changed(device_id: int, connected: bool) -> void:
-	if not connected:
-		if _device_to_seat.has(device_id):
-			var seat_idx: int = int(_device_to_seat[device_id])
-			_disconnected_seat_guid[seat_idx] = Input.get_joy_guid(device_id)
-			seat_connection_changed.emit(seat_idx, false)
-	else:
-		var guid := Input.get_joy_guid(device_id)
-		# Re-bind reconnecting controller to its original seat without moving its bottom plate.
-		for seat_idx in _disconnected_seat_guid.keys():
-			if str(_disconnected_seat_guid[seat_idx]) == guid or int(_seat_to_device.get(seat_idx, -1)) == device_id:
-				var old_dev: int = int(_seat_to_device.get(seat_idx, -999))
-				_device_to_seat.erase(old_dev)
-				_seat_to_device[seat_idx] = device_id
-				_device_to_seat[device_id] = seat_idx
-				_disconnected_seat_guid.erase(seat_idx)
-				seat_connection_changed.emit(seat_idx, true)
-				return
+	if connected:
+		var identity := _device_identity(device_id)
+		var matches: Array = _waiting_seats.keys().filter(func(s) -> bool: return _waiting_seats[s] == identity)
+		if matches.size() == 1: # 2+ identical pads out: wait for an A press instead of guessing
+			_bind(matches[0], device_id)
+		return
+	_prev_state.erase(device_id) # a stale edge would read as "just pressed" forever
+	_curr_state.erase(device_id)
+	if _device_to_seat.has(device_id):
+		var seat_idx: int = int(_device_to_seat[device_id])
+		_device_to_seat.erase(device_id)
+		_seat_to_device.erase(seat_idx)
+		# Godot blanks the GUID before this signal fires, so use the one saved in _bind().
+		_waiting_seats[seat_idx] = _identity_by_seat.get(seat_idx, "")
+		seat_connection_changed.emit(seat_idx, false)

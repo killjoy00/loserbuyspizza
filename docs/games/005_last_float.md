@@ -210,3 +210,31 @@
 - [ ] **PASS if:** Two players mutually bumping each other off on the same frame both score `RING_OUT_POINTS` with zero errors.
 - [ ] **PASS if:** A freshly landed player takes zero knockback during `SPAWN_SHIELD_DURATION` and resumes normal collisions immediately after.
 - [ ] **PASS if:** An airborne `SPLASH_IN` player always draws in front of a grounded `ON_PLATFORM` player positioned at the bottom edge of the float.
+
+---
+
+## Review Notes (Open, Not Applied)
+
+*Suggestions from the pre-game-#2 review. Nothing here is part of the spec until it is moved into a section above.*
+
+**What matches:** all `16` named constants in `last_float.gd` agree with Section 9. The other `39` values are typed inline in the script and match by reading.
+
+**Layout (measured at 8 players)**
+
+- **Aimers at the back cover players on deck.** `WAVE_AIM` draws at `Z_FOREGROUND`, so a fallen player at the top of the orbit hides whoever is standing behind the rim. Their seat tag also sits under the stopwatch, and an aimer at the bottom touches the seat plates.
+- **`check_specs.py` cannot catch this:** its fit test measures where feet go and ignores sprite and seat-tag height.
+- **Suggested fix (tried in a scratch copy, clears the stopwatch and plates with no slack left):** `Y_SQUASH` `0.70`, `CENTER_OFFSET_Y` `+50 px`, `WAVE_ORBIT_OFFSET` `78 px`, and in the `WAVE_AIM` branch of `_sync_all_rig_transforms()`:
+
+  ```gdscript
+  rig.z_index = ArenaController.character_z(world_pos.y)
+  ```
+
+**In the code but not in this spec**
+
+- `180 px/s` friction, the `5.0` decay on speed above the cap, and the fixed `140 px/s` fall launch (the spec implies knockback carries over; the code overwrites velocity).
+
+**Cleanup now that the shared code has changed**
+
+- Use `rng` for landing spots and `fx_rng` for screen shake from `MinigameBase`, then delete this script's own `round_seed` and `_rng`. Shake currently draws from the same stream as gameplay.
+- Delete `rig.visual_scale = 0.96`. Characters are now the same height at scale `1.0`.
+- Add `"intro_objective"` to this game's entry in `data/minigames.json` so the ribbon shows the short line from Section 1 instead of the full rule.
