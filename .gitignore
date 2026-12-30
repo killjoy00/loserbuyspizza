@@ -4,7 +4,6 @@
 
 # Exported builds & local overrides
 builds/
-export_presets.cfg
 override.cfg
 
 # OS / editor noise
