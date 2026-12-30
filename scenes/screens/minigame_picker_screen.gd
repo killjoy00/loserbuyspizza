@@ -34,12 +34,13 @@ func _ready() -> void:
 	header.add_child(_count_lbl)
 
 	var btn_back := Button.new()
-	btn_back.text = "← BACK"
+	btn_back.text = "BACK"
 	Palette.style_button(btn_back, 32, false)
 	btn_back.pressed.connect(func() -> void:
 		SceneRouter.go_to("title", "peel")
 	)
 	header.add_child(btn_back)
+	btn_back.grab_focus.call_deferred()
 
 	# Filter bar
 	var filters := HBoxContainer.new()
@@ -79,6 +80,7 @@ func _ready() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.follow_focus = true # D-pad browsing has to scroll the list
 	root.add_child(scroll)
 
 	_list_box = GridContainer.new()
@@ -147,10 +149,11 @@ func _build_game_card(meta: MinigameMeta) -> PanelContainer:
 	box.add_child(rule)
 
 	var btn_launch := Button.new()
-	btn_launch.text = "PLAY ▶" if meta.has_implemented_scene() else "TEST STUB ▶"
+	btn_launch.text = "PLAY" if meta.has_implemented_scene() else "TEST STUB"
 	Palette.style_button(btn_launch, 26, meta.has_implemented_scene())
 	btn_launch.pressed.connect(func() -> void:
-		SessionManager.start_single_minigame(meta)
+		if SceneRouter.is_busy() or not SessionManager.start_single_minigame(meta):
+			return
 		SceneRouter.go_to("gameplay", "stamp")
 	)
 	box.add_child(btn_launch)

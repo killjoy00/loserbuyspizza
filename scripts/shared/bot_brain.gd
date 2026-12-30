@@ -7,7 +7,8 @@ var move_vector: Vector2 = Vector2.ZERO
 var _rng := RandomNumberGenerator.new()
 var _dir_timer: float = 0.0
 var _action_timer: float = 0.0
-var _pending_action: bool = false
+var held: Dictionary = {} # button -> bool, set by game-specific bot logic
+var _taps: Dictionary = {}
 
 
 func _init(p_seat_index: int, p_seed: int = 0) -> void:
@@ -25,15 +26,16 @@ func step(delta: float) -> void:
 
 	_action_timer -= delta
 	if _action_timer <= 0.0:
-		_pending_action = true
+		tap("confirm")
 		_action_timer = _rng.randf_range(0.8, 2.2)
 
 
-func consume_action_press() -> bool:
-	if _pending_action:
-		_pending_action = false
-		return true
-	return false
+func tap(button: String) -> void:
+	_taps[button] = true
+
+
+func consume_tap(button: String) -> bool:
+	return _taps.erase(button)
 
 
 func _pick_new_direction() -> void:

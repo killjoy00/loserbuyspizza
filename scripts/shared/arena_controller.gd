@@ -54,7 +54,7 @@ static func grid_spawns(bounds: Rect2, count: int) -> Array[Vector2]:
 
 
 static func clamp_to_arena(pos: Vector2, viewport_size: Vector2, pad: float = 70.0) -> Vector2:
-	var r := playable_rect(viewport_size, pad)
+	var r := playable_rect(viewport_size, 0.0).grow(-pad)
 	return Vector2(
 		clampf(pos.x, r.position.x, r.position.x + r.size.x),
 		clampf(pos.y, r.position.y, r.position.y + r.size.y)

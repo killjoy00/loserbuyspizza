@@ -12,8 +12,12 @@ const SCREENS: Dictionary = {
 	"settings": "res://scenes/screens/settings_screen.tscn",
 }
 
+# Where B / Escape goes. Screens where B belongs to a seat handle it themselves.
+const BACK: Dictionary = {"settings": "title", "minigame_picker": "title", "finale": "title"}
+
 var _main_host: Node
-var _current_screen_key: String = ""
+var _current_screen_key: String = "title"
+var _busy_until_ms: int = 0
 
 
 func register_host(host: Node) -> void:
@@ -27,9 +31,22 @@ func go_to(screen_key: String, transition_style: String = "peel") -> void:
 	if _main_host == null:
 		push_error("SceneRouter has no registered Main host")
 		return
+	if is_busy():
+		return
+	_busy_until_ms = Time.get_ticks_msec() + 400
 	_current_screen_key = screen_key
 	var scene_path: String = str(SCREENS[screen_key])
 	_main_host.call("swap_screen", scene_path, transition_style)
+
+
+## Check this BEFORE advancing match state: 8 pads can all press A during one peel.
+func is_busy() -> bool:
+	return Time.get_ticks_msec() < _busy_until_ms
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and BACK.has(_current_screen_key):
+		go_to(BACK[_current_screen_key])
 
 
 func get_current_screen_key() -> String:

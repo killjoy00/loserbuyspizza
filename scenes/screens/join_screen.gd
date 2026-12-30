@@ -10,6 +10,7 @@ var _ready_stamp: Label
 var _hint_label: Label
 var _countdown_timer: float = 0.0
 var _counting_down: bool = false
+var _claimed_tick: Dictionary = {} # seat -> physics tick it joined on
 
 
 func _ready() -> void:
@@ -35,7 +36,7 @@ func _ready() -> void:
 	left.add_child(_ready_stamp)
 
 	_hint_label = Label.new()
-	_hint_label.text = "Controllers: Press A to join / toggle READY\nKeyboard 1: Space   Keyboard 2: Enter"
+	_hint_label.text = "A: Join, then READY   B: Leave / Back\nX / Y: Add / remove bot   START: Pick characters\nKeyboard 1: Space   Keyboard 2: Enter"
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	Palette.style_label(_hint_label, 28, Palette.DARK_TEAL)
 	left.add_child(_hint_label)
@@ -61,15 +62,13 @@ func _ready() -> void:
 	btn_row.add_child(btn_rm_bot)
 
 	var btn_cast := Button.new()
-	btn_cast.text = "CHARACTER SELECT →"
+	btn_cast.text = "CHARACTER SELECT"
 	Palette.style_button(btn_cast, 34, true)
-	btn_cast.pressed.connect(func() -> void:
-		SceneRouter.go_to("player_select", "peel")
-	)
+	btn_cast.pressed.connect(_open_character_select)
 	left.add_child(btn_cast)
 
 	var btn_back := Button.new()
-	btn_back.text = "← BACK TO TITLE"
+	btn_back.text = "BACK TO TITLE"
 	Palette.style_button(btn_back, 30, false)
 	btn_back.pressed.connect(func() -> void:
 		SceneRouter.go_to("title", "peel")
@@ -81,6 +80,10 @@ func _ready() -> void:
 	_pizza.size = Vector2(840, 840)
 	add_child(_pizza)
 
+	# A/Space belongs to seats here; a focused button would also fire on every press.
+	for b: Button in left.find_children("*", "Button", true, false):
+		b.focus_mode = Control.FOCUS_NONE
+
 	_refresh_ui()
 
 
@@ -91,12 +94,21 @@ func _exit_tree() -> void:
 		SessionManager.seats_changed.disconnect(_refresh_ui)
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	# Allow already-claimed human seats to toggle READY (A) or leave (B)
 	for seat in SessionManager.get_claimed_seats():
 		if bool(seat["is_bot"]):
 			continue
 		var idx: int = int(seat["seat_index"])
+		if _claimed_tick.get(idx, -1) == Engine.get_physics_frames():
+			continue # the A press that claimed the slice must not also ready it
+		if InputRouter.is_just_pressed(idx, "start"):
+			_open_character_select()
+			return
+		if InputRouter.is_just_pressed(idx, "x"):
+			SessionManager.add_bot_seat()
+		elif InputRouter.is_just_pressed(idx, "y"):
+			SessionManager.remove_last_bot()
 		if InputRouter.is_action_just_pressed(idx):
 			SessionManager.set_seat_ready(idx, not bool(seat["ready"]))
 		elif InputRouter.is_secondary_just_pressed(idx):
@@ -122,9 +134,26 @@ func _process(delta: float) -> void:
 			_pizza.refresh(SessionManager.seats, 0)
 
 
+## B from a pad without a seat (or Escape) backs out. A seated pad's B leaves its slice instead.
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	if event is InputEventJoypadButton and InputRouter.get_seat_for_device(event.device) != -1:
+		return
+	SceneRouter.go_to("title", "peel")
+
+
+func _open_character_select() -> void:
+	for s in SessionManager.get_claimed_seats():
+		if not bool(s["is_bot"]):
+			SessionManager.set_seat_ready(int(s["seat_index"]), false)
+	SceneRouter.go_to("player_select", "peel")
+
+
 func _on_device_join_requested(device_id: int) -> void:
 	var seat_idx: int = SessionManager.claim_seat_for_device(device_id)
 	if seat_idx != -1:
+		_claimed_tick[seat_idx] = Engine.get_physics_frames()
 		_counting_down = false
 		_refresh_ui()
 

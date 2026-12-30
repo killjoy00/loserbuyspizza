@@ -30,7 +30,7 @@ func _ready() -> void:
 	left_col.add_child(menu)
 
 	var btn_play := Button.new()
-	btn_play.text = "▶  PLAY"
+	btn_play.text = "PLAY"
 	Palette.style_button(btn_play, 44, true)
 	btn_play.pressed.connect(func() -> void:
 		SessionManager.start_new_match()

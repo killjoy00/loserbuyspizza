@@ -68,6 +68,8 @@ func _ready() -> void:
 	btn_rematch.text = "A  REMATCH"
 	Palette.style_button(btn_rematch, 44, true)
 	btn_rematch.pressed.connect(func() -> void:
+		if SceneRouter.is_busy():
+			return
 		SessionManager.rematch_keeping_seats()
 		if not SessionManager.is_single_minigame_mode:
 			SessionManager.prepare_next_match_round()
@@ -83,7 +85,7 @@ func _ready() -> void:
 	)
 	actions.add_child(btn_menu)
 
-	btn_rematch.grab_focus()
+	create_tween().tween_callback(btn_rematch.grab_focus).set_delay(1.5)
 
 	var tween := create_tween()
 	tween.tween_property(self, "_receipt_progress", 1.0, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

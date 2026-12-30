@@ -58,7 +58,7 @@ func _ready() -> void:
 	root.add_child(_pad_status_lbl)
 
 	var btn_back := Button.new()
-	btn_back.text = "← BACK TO TITLE"
+	btn_back.text = "BACK TO TITLE"
 	Palette.style_button(btn_back, 36, true)
 	btn_back.pressed.connect(func() -> void:
 		SceneRouter.go_to("title", "peel")

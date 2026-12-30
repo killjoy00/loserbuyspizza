@@ -43,10 +43,12 @@ jobs:
           unzip -q /tmp/templates.tpz -d /tmp/tpl
           mv /tmp/tpl/templates/* ~/.local/share/godot/export_templates/4.3.stable/
 
+      - name: Smoke test every built game
+        run: tools/smoke/run.sh /tmp/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64
+
       - name: Export Web build
         run: |
           mkdir -p builds/web
-          /tmp/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --import --quit
           /tmp/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --export-release "Web" builds/web/index.html
           ls -lh builds/web
 
