@@ -50,6 +50,12 @@ func trigger_squash(amount: Vector2) -> void:
 	_squash = amount
 
 
+## Local y of the seat tag's top edge, for anything that sits on it. It differs per character.
+func get_tag_top() -> float:
+	var s: float = visual_scale * NEUTRAL_HEIGHT / float(DRAWN_HEIGHT.get(_data.shape, 120.0))
+	return FEET_Y * (visual_scale - s) - 107.0 * s
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	_squash = _squash.lerp(Vector2.ONE, clampf(12.0 * delta, 0.0, 1.0))
@@ -103,7 +109,7 @@ func _draw() -> void:
 	if holds_slice:
 		_draw_held_slice(Vector2(50.0, -8.0))
 
-	# Seat pointer tag (P1-P8) drawn un-squashed above head
+	# Seat pointer tag (P1-P8) drawn un-squashed above head. get_tag_top() relies on this transform.
 	draw_set_transform(Vector2(0.0, ground), 0.0, Vector2(s, s))
 	if show_seat_tag and seat_index >= 0:
 		_draw_seat_tag(body_col, _data.get_contrast_color())

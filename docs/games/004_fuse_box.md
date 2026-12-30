@@ -67,7 +67,7 @@
 
 - **Initial Roles:** `None` (symmetric free-for-all).
 - **Initial Player Spawns:** Evenly spaced around perimeter circuit tiles with brief `SHIELD_DURATION`.
-- **Player Respawn:** Knocked-out players return after `RESPAWN_DURATION` at the perimeter tile farthest from active blasts/charges with `SHIELD_DURATION`.
+- **Player Respawn:** Knocked-out players return after `RESPAWN_DURATION` at the unoccupied perimeter tile farthest from active blasts/charges with `SHIELD_DURATION`; equally safe tiles go to the one farthest from rivals.
 - **Object / Hazard Spawns:** The `GRID_COLS × GRID_ROWS` board initializes with a seeded mix of `CORNER`, `T`, `STRAIGHT`, and `CROSS` junctions (`rng`) so rotating any tile bends active paths cleanly around corners.
 
 ---

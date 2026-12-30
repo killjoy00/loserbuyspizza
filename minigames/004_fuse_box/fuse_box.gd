@@ -238,7 +238,7 @@ func _step_players(delta: float, in_hv: bool) -> void:
 			if float(p["respawn_timer"]) <= 0.0:
 				p["state"] = PlayerState.ACTIVE
 				p["shield"] = SHIELD_DURATION
-				p["pos"] = _safest_perimeter_spawn()
+				p["pos"] = _safest_perimeter_spawn(sidx)
 				var rig: CharacterRig = p["rig"]
 				rig.visible = true
 				rig.set_pose("idle")
@@ -413,15 +413,33 @@ func _cell_has_charge(cell: Vector2i) -> bool:
 	return false
 
 
-func _safest_perimeter_spawn() -> Vector2:
+## The edge tile farthest from live wires. Free tiles come first, and rivals' distance settles a tie.
+func _safest_perimeter_spawn(for_seat: int) -> Vector2:
 	var edge_cells: Array[Vector2i] = [
 		Vector2i(0, 0), Vector2i(8, 0), Vector2i(0, 4), Vector2i(8, 4),
 		Vector2i(4, 0), Vector2i(4, 4), Vector2i(0, 2), Vector2i(8, 2),
 	]
+	var danger: Array = _preview_cells.keys()
+	for bl in _blasts:
+		danger.append_array((bl["cells"] as Dictionary).keys())
+
+	var best_pos: Vector2 = _tile_center(edge_cells[0])
+	var best_rank: Array = []
 	for cell in edge_cells:
-		if not _preview_cells.has(cell):
-			return _tile_center(cell)
-	return _tile_center(edge_cells[rng.randi_range(0, edge_cells.size() - 1)])
+		var pos: Vector2 = _tile_center(cell)
+		var danger_d: float = INF
+		for d in danger:
+			danger_d = minf(danger_d, pos.distance_to(_tile_center(d)))
+		var rival_d: float = INF
+		for sidx in _seat_order:
+			if sidx != for_seat and int(_players[sidx]["state"]) == PlayerState.ACTIVE:
+				rival_d = minf(rival_d, pos.distance_to(_players[sidx]["pos"]))
+		var is_free: bool = danger_d > 0.0 and rival_d > PLAYER_RADIUS * 2.0
+		var rank: Array = [float(is_free), danger_d, rival_d]
+		if best_rank.is_empty() or best_rank < rank:
+			best_rank = rank
+			best_pos = pos
+	return best_pos
 
 
 func _tile_center(cell: Vector2i) -> Vector2:

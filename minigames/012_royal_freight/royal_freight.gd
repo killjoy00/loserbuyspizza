@@ -193,15 +193,11 @@ func _on_minigame_time_up() -> void:
 	if _winner_team >= 0:
 		_finish_with_winner()
 		return
-	var r0: float = _team_best_bar(0)
-	var r1: float = _team_best_bar(1)
-	if is_equal_approx(r0, r1):
-		r0 += _team_second_bar(0) * 0.01
-		r1 += _team_second_bar(1) * 0.01
+	var sort_keys: Dictionary = {}
 	for sidx in _seat_order:
 		var tid: int = int(_players[sidx]["team"])
-		set_seat_score(sidx, int(round((r0 if tid == 0 else r1) * 100.0)))
-	finish_with_current_scores()
+		sort_keys[sidx] = [_team_best_bar(tid), _team_second_bar(tid)]
+	finish_with_sort_keys(sort_keys)
 
 
 func _trigger_victory(team_id: int, reason: String) -> void:
@@ -623,15 +619,18 @@ func _draw_team_win_bars(hud: Rect2, tid: int, font: Font) -> void:
 
 func _draw_fx() -> void:
 	var font: Font = Palette.get_display_font()
-	# Crown badge above each Captain
+	# Crown on each Captain's seat tag
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
 		if int(p["role"]) == UnitRole.CAPTAIN:
-			var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
-			var cbox := Rect2(pos + Vector2(-42.0, -134.0), Vector2(84.0, 24.0))
-			_fx_layer.draw_rect(cbox, Palette.MUSTARD, true)
-			_fx_layer.draw_rect(cbox, Palette.NAVY, false, 2.5)
-			_fx_layer.draw_string(font, Vector2(cbox.position.x, cbox.position.y + 19.0), "CAPTAIN", HORIZONTAL_ALIGNMENT_CENTER, cbox.size.x, 18, Palette.NAVY)
+			var base: Vector2 = (p["pos"] as Vector2) + _shake_offset + Vector2(0.0, (p["rig"] as CharacterRig).get_tag_top())
+			var crown := PackedVector2Array([
+				base + Vector2(-30.0, 0.0), base + Vector2(-38.0, -34.0), base + Vector2(-17.0, -18.0), base + Vector2(0.0, -42.0),
+				base + Vector2(17.0, -18.0), base + Vector2(38.0, -34.0), base + Vector2(30.0, 0.0),
+			])
+			_fx_layer.draw_colored_polygon(crown, Palette.MUSTARD)
+			crown.append(crown[0])
+			_fx_layer.draw_polyline(crown, Palette.NAVY, 4.0)
 
 	for b in _bursts:
 		var t: float = clampf(float(b["age"]) / float(b["max_age"]), 0.0, 1.0)

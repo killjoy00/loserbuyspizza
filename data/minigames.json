@@ -193,7 +193,7 @@
       "priority_order": 15,
       "mobile_origin": false,
       "earlier_shortlist": true,
-      "controls_hint": "DROPPER: Stick + A Drop   SLIDER: Stick Slide Base",
+      "controls_hint": "DROPPER: Stick, A Drop, B Rotate   SLIDER: Stick Slide Base",
       "scene_path": "res://minigames/006_top_heavy/top_heavy.tscn",
       "status": "playable",
       "intro_objective": "Drop odd furniture, slide the base, swap every three pieces."
