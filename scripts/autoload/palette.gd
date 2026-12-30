@@ -118,7 +118,6 @@ func make_headline(text: String, font_size: int, ink: Color = NAVY) -> Control:
 		style_label(lbl, font_size, plate[0])
 		lbl.add_theme_constant_override("line_spacing", -int(font_size * 0.34))
 		holder.add_child(lbl)
-		holder.custom_minimum_size = lbl.get_combined_minimum_size()
 	return holder
 
 

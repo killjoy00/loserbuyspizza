@@ -45,8 +45,8 @@ def main() -> None:
     out_mp4 = Path(args.out).resolve()
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
 
-    # Total clip: 2.6s intro + duration + 1.0s post-hold + 2.2s standings
-    total_sec = args.duration + 6
+    # Total clip: 6s intro + duration + 1.0s post-hold + 2.2s standings
+    total_sec = args.duration + 10
     total_frames = total_sec * args.fps
 
     runner_gd.write_text(

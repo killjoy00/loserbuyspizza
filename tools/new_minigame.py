@@ -4,7 +4,7 @@
 Usage:
   python3 tools/new_minigame.py 5          # Scaffolds #5 (005_last_float)
   python3 tools/new_minigame.py last_float # Scaffolds by slug
-  python3 tools/new_minigame.py --list     # Lists all 93 games and statuses
+  python3 tools/new_minigame.py --list     # Lists all games and statuses
 """
 
 from __future__ import annotations
@@ -111,7 +111,7 @@ script = ExtResource("1_script")
 def main() -> None:
     parser = argparse.ArgumentParser(description="Scaffold a Loser Buys Pizza minigame.")
     parser.add_argument("target", nargs="?", help="Catalog number (e.g. 5) or slug (e.g. last_float)")
-    parser.add_argument("--list", action="store_true", help="List all 93 minigames and their status")
+    parser.add_argument("--list", action="store_true", help="List all minigames and their status")
     parser.add_argument("--force", action="store_true", help="Overwrite existing files")
     args = parser.parse_args()
 

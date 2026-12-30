@@ -1,6 +1,6 @@
 class_name MinigameBase
 extends Node2D
-## Base class extended by every one of the 93 minigames.
+## Base class extended by every minigame.
 ## GameplayHost manages the intro ribbon, top stopwatch, and bottom P1-P8 seat plates.
 
 signal score_changed(seat_index: int, new_score: int)

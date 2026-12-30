@@ -28,7 +28,8 @@ func _ready() -> void:
 	_add_row(rows, "CONTROLLER RUMBLE", on_off,
 		func() -> bool: return InputRouter.rumble_enabled,
 		func(v: bool) -> void: InputRouter.rumble_enabled = v)
-	_add_row(rows, "FULLSCREEN", on_off, SessionManager.is_fullscreen, SessionManager.set_fullscreen)
+	# Browsers refuse fullscreen from a pad press
+	_add_row(rows, "FULLSCREEN (CLICK OR KEY)" if OS.has_feature("web") else "FULLSCREEN", on_off, SessionManager.is_fullscreen, SessionManager.set_fullscreen)
 	_add_row(rows, "UNBUILT GAMES IN MATCHES", on_off,
 		func() -> bool: return SessionManager.include_stubs,
 		func(v: bool) -> void: SessionManager.include_stubs = v)

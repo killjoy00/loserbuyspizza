@@ -1,5 +1,5 @@
 extends MinigameBase
-## Copy-ready starter template for any of the 93 minigames.
+## Copy-ready starter template for any catalog minigame.
 ## Prefer running `python3 tools/new_minigame.py <catalog_idx>` to auto-fill metadata.
 
 var _actors: Dictionary = {}

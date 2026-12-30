@@ -1,5 +1,5 @@
 extends MinigameBase
-## Playable fallback stub used when launching any of the 93 games whose scene is not built yet.
+## Playable fallback stub used when launching any game whose scene is not built yet.
 ## Lets you test the full match loop (Title -> Join -> Select -> Gameplay -> Standings -> Finale),
 ## 10-foot TV sprite scaling (>= 12% viewport height), and controller routing immediately.
 
@@ -80,7 +80,7 @@ func _draw() -> void:
 	draw_circle(_target_pos, 14.0, Palette.PAPER)
 	draw_arc(_target_pos, 46.0, 0.0, TAU, 32, Palette.NAVY, 5.0)
 
-	# Watermark note showing which of the 93 games is being prototyped
+	# Watermark note showing which game is being prototyped
 	if meta:
 		var font: Font = Palette.get_display_font()
 		var badge: String = "STUB SANDBOX · #%d %s (%s · %s)" % [meta.catalog_idx, meta.title.to_upper(), meta.format, meta.genre]

@@ -47,7 +47,3 @@ func is_busy() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and BACK.has(_current_screen_key):
 		go_to(BACK[_current_screen_key])
-
-
-func get_current_screen_key() -> String:
-	return _current_screen_key

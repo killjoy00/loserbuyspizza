@@ -25,7 +25,6 @@ func _ready() -> void:
 		losers = ranked.filter(func(s: Dictionary) -> bool: return tied.has(int(s["seat_index"])))
 
 	# Offset headline: "<LOSER> BUYS PIZZA." or "<A> & <B> SPLIT THE BILL."
-	var headline_text := _headline_for(losers, ranked.size())
 	var headline := Palette.make_headline(_headline_for(losers, ranked.size()), 190)
 	headline.position = Vector2(66, -6)
 	add_child(headline)

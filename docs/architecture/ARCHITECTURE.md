@@ -27,7 +27,7 @@ This project is structured to scale cleanly across **all 104 minigames** in [Par
 
 5. **Stable 8-Seat Local Input (`scripts/autoload/input_router.gd`)**
    - Supports up to 8 physical gamepads (designed for SteamOS / docked Steam Deck + Steam Input, avoiding Windows XInput's 4-pad ceiling), plus 2 keyboard dev slots (`WASD + Space` and `Arrows + Enter`) and simulated bot seats for solo 4p/8p testing.
-   - Controller disconnect/reconnect preserves seat index (`P1`–`P8`), character pick, and bottom plate position.
+   - Controller disconnect/reconnect preserves seat index (`P1`–`P8`), character pick, and bottom plate position. The lobby waits for a missing pad, and any joined pad can press `Y` to free that seat.
 
 ## Folder Map
 
@@ -65,7 +65,7 @@ tools/
 Title ──► Join (8-slice pizza) ──► Player Select (12-cast grid) ──► GameplayHost (minigame)
   │                                                                        │
   ├─► Minigame Picker (browse/filter all 104 games)                         ▼
-  └─► Settings (rounds, bots, controller check)                      Standings (cracked slice)
+  └─► Settings (match, system, controller check)                     Standings (cracked slice)
                                                                            │
                                                    more rounds ────────────┘
                                                    last round  ──► Finale (bill unroll) ──► Rematch / Menu

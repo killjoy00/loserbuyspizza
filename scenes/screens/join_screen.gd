@@ -9,7 +9,6 @@ var _pizza: PizzaWheel
 var _ready_stamp: Label
 var _countdown_timer: float = 0.0
 var _counting_down: bool = false
-var _claimed_tick: Dictionary = {} # seat -> physics tick it joined on
 
 
 func _ready() -> void:
@@ -36,7 +35,7 @@ func _ready() -> void:
 	prompts.add_theme_constant_override("v_separation", 14)
 	add_child(prompts)
 	prompts.add_child(PromptButton.new("X", "ADD BOT", SessionManager.add_bot_seat))
-	prompts.add_child(PromptButton.new("Y", "REMOVE BOT", SessionManager.remove_last_bot))
+	prompts.add_child(PromptButton.new("Y", "REMOVE BOT", _remove_player))
 	prompts.add_child(PromptButton.new("B", "BACK", SceneRouter.go_to.bind("title")))
 	prompts.add_child(PromptButton.new("START", "CHARACTERS", _open_character_select))
 
@@ -45,6 +44,8 @@ func _ready() -> void:
 	keys.position = Vector2(76, 930)
 	Palette.style_label(keys, 32, Palette.DARK_TEAL)
 	add_child(keys)
+
+	add_child(PadBanner.new(Vector2(76, 990), true))
 
 	_pizza = PIZZA_WHEEL_SCENE.instantiate() as PizzaWheel
 	_pizza.position = Vector2(850, 20)
@@ -67,15 +68,13 @@ func _physics_process(delta: float) -> void:
 		if bool(seat["is_bot"]):
 			continue
 		var idx: int = int(seat["seat_index"])
-		if _claimed_tick.get(idx, -1) == Engine.get_physics_frames():
-			continue # the A press that claimed the slice must not also ready it
 		if InputRouter.is_just_pressed(idx, "start"):
 			_open_character_select()
 			return
 		if InputRouter.is_just_pressed(idx, "x"):
 			SessionManager.add_bot_seat()
 		elif InputRouter.is_just_pressed(idx, "y"):
-			SessionManager.remove_last_bot()
+			_remove_player()
 		if InputRouter.is_action_just_pressed(idx):
 			SessionManager.set_seat_ready(idx, not bool(seat["ready"]))
 		elif InputRouter.is_secondary_just_pressed(idx):
@@ -110,6 +109,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	SceneRouter.go_to("title", "peel")
 
 
+## A player whose pad is gone leaves first, then the newest bot.
+func _remove_player() -> void:
+	if not SessionManager.release_lost_seat():
+		SessionManager.remove_last_bot()
+
+
 func _open_character_select() -> void:
 	for s in SessionManager.get_claimed_seats():
 		if not bool(s["is_bot"]):
@@ -120,7 +125,6 @@ func _open_character_select() -> void:
 func _on_device_join_requested(device_id: int) -> void:
 	var seat_idx: int = SessionManager.claim_seat_for_device(device_id)
 	if seat_idx != -1:
-		_claimed_tick[seat_idx] = Engine.get_physics_frames()
 		_counting_down = false
 		_refresh_ui()
 
@@ -129,7 +133,7 @@ func _refresh_ui() -> void:
 	var claimed := SessionManager.get_claimed_seats()
 	var ready_count: int = 0
 	for s in claimed:
-		if bool(s["ready"]):
+		if bool(s["ready"]) and not InputRouter.get_waiting_seats().has(int(s["seat_index"])):
 			ready_count += 1
 	_ready_stamp.text = "%d/%d READY" % [ready_count, claimed.size()]
 	_pizza.refresh(SessionManager.seats, maxi(1, int(ceil(_countdown_timer))) if _counting_down else 0)

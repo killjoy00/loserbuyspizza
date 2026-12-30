@@ -35,6 +35,7 @@ var tiebreaker_seats: Array[int] = []
 func _ready() -> void:
 	reset_seats()
 	load_settings()
+	InputRouter.seat_connection_changed.connect(func(_seat: int, _connected: bool) -> void: seats_changed.emit())
 
 
 func save_settings() -> void:
@@ -122,6 +123,15 @@ func remove_last_bot() -> void:
 			return
 
 
+## Frees the seat whose pad has gone missing. False if every joined pad is still here.
+func release_lost_seat() -> bool:
+	var waiting: Array = InputRouter.get_waiting_seats()
+	if waiting.is_empty():
+		return false
+	release_seat(int(waiting.min()))
+	return true
+
+
 func release_seat(seat_index: int) -> void:
 	if seat_index < 0 or seat_index >= MAX_SEATS:
 		return
@@ -195,7 +205,7 @@ func get_active_round_seats() -> Array[Dictionary]:
 
 func are_all_claimed_ready() -> bool:
 	var claimed := get_claimed_seats()
-	if claimed.size() < 2:
+	if claimed.size() < 2 or not InputRouter.get_waiting_seats().is_empty():
 		return false
 	for s in claimed:
 		if not bool(s["ready"]):
