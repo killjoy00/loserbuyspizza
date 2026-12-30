@@ -20,7 +20,7 @@ The catalog uses [Barlow Condensed](docs/design/fonts/OFL.txt) under the SIL Ope
 The repository root is a Godot 4.3+ project (`project.godot`) built to host all **104** catalog rounds.
 
 - Open the repository folder in **Godot 4.3+** and press **F5** to launch the full local loop (`Title` → `Join` → `Player Select` → `Gameplay` → `Standings` → `Finale`).
-- Use `MINIGAMES (104)` on the title screen to browse, filter, and test any of the 104 games (unbuilt rounds run in `minigames/_sandbox/stub_round.tscn`; press **F9** during a round to settle scores immediately, except in release builds).
+- Use `MINIGAMES` on the title screen to start any finished game, or switch it to `SHOW: ALL 104` to browse and test the whole catalog (unbuilt rounds run in `minigames/_sandbox/stub_round.tscn`; press **F9** during a round to settle scores immediately, except in release builds).
 - Press **START** on a pad or **Esc** during a round to pause, resume or quit to the title.
 - See [ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md), [MATCH_RULES.md](docs/architecture/MATCH_RULES.md), and [minigames/README.md](minigames/README.md) for architecture and scoring rules.
 - Scaffold any of the 104 games from the catalog:

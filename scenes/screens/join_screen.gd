@@ -7,7 +7,6 @@ const PIZZA_WHEEL_SCENE: PackedScene = preload("res://scenes/components/pizza_wh
 
 var _pizza: PizzaWheel
 var _ready_stamp: Label
-var _hint_label: Label
 var _countdown_timer: float = 0.0
 var _counting_down: bool = false
 var _claimed_tick: Dictionary = {} # seat -> physics tick it joined on
@@ -18,71 +17,39 @@ func _ready() -> void:
 	InputRouter.device_join_requested.connect(_on_device_join_requested)
 	SessionManager.seats_changed.connect(_refresh_ui)
 
-	var left := VBoxContainer.new()
-	left.position = Vector2(88, 96)
-	left.custom_minimum_size = Vector2(560, 880)
-	left.add_theme_constant_override("separation", 24)
-	add_child(left)
-
-	var heading := Label.new()
-	heading.text = "JOIN\nIN!"
-	Palette.style_label(heading, 132, Palette.NAVY)
-	left.add_child(heading)
+	var heading := Palette.make_headline("JOIN\nIN!", 270)
+	heading.position = Vector2(70, 0)
+	add_child(heading)
 
 	_ready_stamp = Label.new()
-	_ready_stamp.text = "0/0 READY"
-	Palette.style_label(_ready_stamp, 44, Palette.RED)
-	_ready_stamp.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.PAPER, Palette.RED, 4, 6, 18, 8))
-	left.add_child(_ready_stamp)
+	_ready_stamp.position = Vector2(76, 570)
+	_ready_stamp.rotation_degrees = -3.0
+	Palette.style_label(_ready_stamp, 76, Palette.RED)
+	_ready_stamp.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.PAPER, Palette.RED, 7, 12, 30, 6))
+	add_child(_ready_stamp)
 
-	_hint_label = Label.new()
-	_hint_label.text = "A: Join, then READY   B: Leave / Back\nX / Y: Add / remove bot   START: Pick characters\nKeyboard 1: Space   Keyboard 2: Enter"
-	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	Palette.style_label(_hint_label, 28, Palette.DARK_TEAL)
-	left.add_child(_hint_label)
+	# These name the pad buttons handled in _physics_process, and work as buttons for a mouse.
+	var prompts := GridContainer.new()
+	prompts.columns = 2
+	prompts.position = Vector2(76, 760)
+	prompts.add_theme_constant_override("h_separation", 44)
+	prompts.add_theme_constant_override("v_separation", 14)
+	add_child(prompts)
+	prompts.add_child(PromptButton.new("X", "ADD BOT", SessionManager.add_bot_seat))
+	prompts.add_child(PromptButton.new("Y", "REMOVE BOT", SessionManager.remove_last_bot))
+	prompts.add_child(PromptButton.new("B", "BACK", SceneRouter.go_to.bind("title")))
+	prompts.add_child(PromptButton.new("START", "CHARACTERS", _open_character_select))
 
-	var btn_row := HBoxContainer.new()
-	btn_row.add_theme_constant_override("separation", 12)
-	left.add_child(btn_row)
-
-	var btn_add_bot := Button.new()
-	btn_add_bot.text = "+ ADD BOT"
-	Palette.style_button(btn_add_bot, 28, false)
-	btn_add_bot.pressed.connect(func() -> void:
-		SessionManager.add_bot_seat()
-	)
-	btn_row.add_child(btn_add_bot)
-
-	var btn_rm_bot := Button.new()
-	btn_rm_bot.text = "- BOT"
-	Palette.style_button(btn_rm_bot, 28, false)
-	btn_rm_bot.pressed.connect(func() -> void:
-		SessionManager.remove_last_bot()
-	)
-	btn_row.add_child(btn_rm_bot)
-
-	var btn_cast := Button.new()
-	btn_cast.text = "CHARACTER SELECT"
-	Palette.style_button(btn_cast, 34, true)
-	btn_cast.pressed.connect(_open_character_select)
-	left.add_child(btn_cast)
-
-	var btn_back := Button.new()
-	btn_back.text = "BACK TO TITLE"
-	Palette.style_button(btn_back, 30, false)
-	btn_back.pressed.connect(func() -> void:
-		SceneRouter.go_to("title", "peel")
-	)
-	left.add_child(btn_back)
+	var keys := Label.new()
+	keys.text = "ON A KEYBOARD, PRESS SPACE OR ENTER TO JOIN"
+	keys.position = Vector2(76, 930)
+	Palette.style_label(keys, 32, Palette.DARK_TEAL)
+	add_child(keys)
 
 	_pizza = PIZZA_WHEEL_SCENE.instantiate() as PizzaWheel
-	_pizza.position = Vector2(820, 120)
-	_pizza.size = Vector2(840, 840)
+	_pizza.position = Vector2(850, 20)
+	_pizza.size = Vector2(1040, 1040)
 	add_child(_pizza)
-
-	# A/Space belongs to seats here; a focused button would also fire on every press.
-	for b: Button in left.find_children("*", "Button", true, false):
-		b.focus_mode = Control.FOCUS_NONE
 
 	_refresh_ui()
 

@@ -78,6 +78,8 @@ func has_implemented_scene() -> bool:
 func get_sizes_label() -> String:
 	if player_counts.is_empty():
 		return "?"
+	if player_counts.max() - player_counts.min() == player_counts.size() - 1 and player_counts.size() > 1:
+		return "%d-%dP" % [player_counts.min(), player_counts.max()]
 	var parts: PackedStringArray = []
 	for c in player_counts:
 		parts.append(str(c))

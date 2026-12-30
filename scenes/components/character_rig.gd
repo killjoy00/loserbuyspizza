@@ -20,6 +20,8 @@ const DRAWN_HEIGHT: Dictionary = {
 @export var visual_scale: float = 1.0
 @export var pose: String = "idle" # idle | win | loss
 
+var holds_slice: bool = false # finale winners eat
+
 var _data: CharacterData
 var _time: float = 0.0
 var _squash: Vector2 = Vector2.ONE
@@ -98,6 +100,8 @@ func _draw() -> void:
 
 	# Front accessory
 	_draw_accessory(_data.accessory)
+	if holds_slice:
+		_draw_held_slice(Vector2(50.0, -8.0))
 
 	# Seat pointer tag (P1-P8) drawn un-squashed above head
 	draw_set_transform(Vector2(0.0, ground), 0.0, Vector2(s, s))
@@ -116,6 +120,13 @@ func _draw_limbs(body_col: Color) -> void:
 		arm_y = 18.0
 	_draw_limb_line(Vector2(-38, 4), Vector2(-54, arm_y), body_col)
 	_draw_limb_line(Vector2(38, 4), Vector2(54, arm_y), body_col)
+
+
+func _draw_held_slice(hand: Vector2) -> void:
+	_draw_outlined_poly(PackedVector2Array([hand + Vector2(-24, 8), hand + Vector2(20, -26), hand + Vector2(28, 14)]), Palette.MUSTARD.lerp(Palette.PAPER, 0.45))
+	draw_line(hand + Vector2(20, -26), hand + Vector2(28, 14), Palette.NAVY, 13.0, true)
+	draw_line(hand + Vector2(20, -25), hand + Vector2(28, 13), Palette.MUSTARD, 7.0, true)
+	draw_circle(hand + Vector2(10, -2), 5.5, Palette.RED)
 
 
 func _draw_limb_line(a: Vector2, b: Vector2, col: Color) -> void:

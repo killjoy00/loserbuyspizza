@@ -148,21 +148,10 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_pressed() or event.is_echo() or _finishing:
+	if _finishing or PauseMenu.open_for(event, self):
 		return
-	if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START:
-		var seat: int = InputRouter.get_seat_for_device(event.device)
-		if seat != -1:
-			_pause(seat)
-	elif event is InputEventKey and event.keycode == KEY_ESCAPE:
-		_pause(PauseMenu.KEYBOARD)
-	elif event is InputEventKey and event.keycode == KEY_F9 and OS.is_debug_build() and _minigame:
+	if event is InputEventKey and event.is_pressed() and event.keycode == KEY_F9 and OS.is_debug_build() and _minigame:
 		_minigame.finish_with_current_scores() # developer key: settle the round now
-
-
-func _pause(owner_seat: int) -> void:
-	if not SceneRouter.is_busy(): # pausing mid-transition would freeze it over the screen
-		add_child(PauseMenu.new(owner_seat))
 
 
 func _peel_intro_and_start() -> void:

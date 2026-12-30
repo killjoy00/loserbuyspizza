@@ -27,64 +27,49 @@ func _ready() -> void:
 				break
 		_cursor_by_seat[idx] = pos
 
-	# Top navy header bar matching Plate 03
-	var header := PanelContainer.new()
-	header.position = Vector2(56, 36)
-	header.size = Vector2(1808, 96)
-	header.add_theme_stylebox_override("panel", Palette.make_flat_box(Palette.NAVY, Palette.NAVY, 0, 4, 28, 12))
-	add_child(header)
+	# Navy bars top and bottom, matching Plate 03
+	for bar: Rect2 in [Rect2(56, 30, 1808, 130), Rect2(56, 976, 1808, 78)]:
+		var strip := ColorRect.new()
+		strip.color = Palette.NAVY
+		strip.position = bar.position
+		strip.size = bar.size
+		add_child(strip)
 
-	var hrow := HBoxContainer.new()
-	header.add_child(hrow)
-
-	var title := Label.new()
-	title.text = "PLAYER SELECT"
-	Palette.style_label(title, 66, Palette.PAPER)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hrow.add_child(title)
+	var title := Palette.make_headline("PLAYER SELECT", 104, Palette.PAPER)
+	title.position = Vector2(88, 30)
+	add_child(title)
 
 	_header_ready_lbl = Label.new()
-	Palette.style_label(_header_ready_lbl, 52, Palette.MUSTARD)
-	hrow.add_child(_header_ready_lbl)
+	_header_ready_lbl.position = Vector2(1330, 46)
+	_header_ready_lbl.size = Vector2(500, 96)
+	_header_ready_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	Palette.style_label(_header_ready_lbl, 80, Palette.PAPER)
+	add_child(_header_ready_lbl)
 
 	# Two rows of six character cards
-	var grid := GridContainer.new()
-	grid.columns = 6
-	grid.position = Vector2(56, 158)
-	grid.size = Vector2(1808, 760)
-	grid.add_theme_constant_override("h_separation", 22)
-	grid.add_theme_constant_override("v_separation", 22)
-	add_child(grid)
-
 	for i in range(all_chars.size()):
-		var c := all_chars[i]
-		var card := _build_character_card(c, i)
-		grid.add_child(card)
+		var card := _build_character_card(all_chars[i], i)
+		card.position = Vector2(56 + (i % 6) * 305, 184 + int(i / 6) * 394)
+		add_child(card)
 
-	# Footer bar
 	var footer := HBoxContainer.new()
-	footer.position = Vector2(56, 956)
-	footer.size = Vector2(1808, 84)
-	footer.add_theme_constant_override("separation", 18)
+	footer.position = Vector2(88, 984)
+	footer.add_theme_constant_override("separation", 40)
 	add_child(footer)
-
-	var hint := Label.new()
-	hint.text = "STICK / WASD: Move cursor   A / SPACE: Lock pick   B / Q: Unlock"
-	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	Palette.style_label(hint, 30, Palette.NAVY)
-	footer.add_child(hint)
-
-	var btn_join := Button.new()
-	btn_join.text = "BACK TO PIZZA"
-	Palette.style_button(btn_join, 32, false)
-	btn_join.pressed.connect(func() -> void:
-		SceneRouter.go_to("join", "peel")
-	)
-	footer.add_child(btn_join)
+	var ready_prompt := PromptButton.new("A", "READY", func() -> void: pass, 40, Palette.PAPER)
+	ready_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE # a mouse picks by clicking a card
+	footer.add_child(ready_prompt)
+	footer.add_child(PromptButton.new("B", "BACK", SceneRouter.go_to.bind("join"), 40, Palette.PAPER))
+	var keys := Label.new()
+	keys.text = "KEYBOARD:  WASD + SPACE / Q   OR   ARROWS + ENTER / BACKSPACE"
+	Palette.style_label(keys, 30, Palette.MUSTARD)
+	footer.add_child(keys)
 
 	var btn_go := Button.new()
 	btn_go.text = "START MATCH"
-	Palette.style_button(btn_go, 34, true)
+	btn_go.position = Vector2(1580, 983)
+	btn_go.focus_mode = Control.FOCUS_NONE
+	Palette.style_button(btn_go, 38, true)
 	btn_go.pressed.connect(func() -> void:
 		if SceneRouter.is_busy():
 			return
@@ -97,9 +82,7 @@ func _ready() -> void:
 		SessionManager.prepare_next_match_round()
 		SceneRouter.go_to("gameplay", "stamp")
 	)
-	footer.add_child(btn_go)
-	for b: Button in find_children("*", "Button", true, false):
-		b.focus_mode = Control.FOCUS_NONE
+	add_child(btn_go)
 
 	_refresh_cards()
 
@@ -109,55 +92,58 @@ func _exit_tree() -> void:
 		SessionManager.seats_changed.disconnect(_refresh_cards)
 
 
-func _build_character_card(c: CharacterData, index: int) -> PanelContainer:
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(282, 360)
-	panel.add_theme_stylebox_override("panel", Palette.make_flat_box(Palette.PAPER, Palette.NAVY, 4, 12, 12, 10))
+func _build_character_card(c: CharacterData, index: int) -> Panel:
+	var panel := Panel.new()
+	panel.size = Vector2(283, 370)
+	panel.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_pick_with_mouse(c.id, index)
+	)
 
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	panel.add_child(box)
-
-	var tags_row := HBoxContainer.new()
-	tags_row.custom_minimum_size = Vector2(0, 38)
-	tags_row.add_theme_constant_override("separation", 6)
-	box.add_child(tags_row)
-
-	var rig_holder := Control.new()
-	rig_holder.custom_minimum_size = Vector2(240, 195)
-	rig_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(rig_holder)
+	panel.draw.connect(func() -> void:
+		if panel.get_meta(&"cursor", false):
+			var gap := Palette.make_flat_box(Palette.PAPER, Palette.PAPER, 4, 13)
+			gap.draw_center = false
+			panel.draw_style_box(gap, Rect2(Vector2(-1, -1), panel.size + Vector2(2, 2)))
+	)
 
 	var rig := CHARACTER_RIG_SCENE.instantiate() as CharacterRig
-	rig_holder.add_child(rig)
-	rig.position = Vector2(126, 108)
-	rig.configure(c.id, -1, false, 1.15)
+	panel.add_child(rig)
+	rig.position = Vector2(141, 176)
+	rig.configure(c.id, -1, false, 1.45)
+
+	var name_lbl := Label.new()
+	name_lbl.text = c.display_name.to_upper()
+	name_lbl.position = Vector2(0, 296)
+	name_lbl.size = Vector2(283, 64)
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	Palette.style_label(name_lbl, 52, Palette.NAVY)
+	panel.add_child(name_lbl)
+
+	var tags_row := HBoxContainer.new()
+	tags_row.add_theme_constant_override("separation", 4)
+	panel.add_child(tags_row)
 
 	var ready_lbl := Label.new()
 	ready_lbl.text = "READY!"
-	ready_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	Palette.style_label(ready_lbl, 28, Palette.RED)
-	ready_lbl.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.PAPER, Palette.RED, 3, 4, 10, 2))
-	ready_lbl.visible = false
-	box.add_child(ready_lbl)
+	ready_lbl.position = Vector2(140, 250)
+	ready_lbl.rotation_degrees = -7.0
+	Palette.style_label(ready_lbl, 38, Palette.RED)
+	ready_lbl.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.PAPER, Palette.RED, 4, 6, 12, 0))
+	panel.add_child(ready_lbl)
 
-	var name_btn := Button.new()
-	name_btn.text = c.display_name.to_upper()
-	Palette.style_button(name_btn, 34, false)
-	name_btn.pressed.connect(func() -> void:
-		# Mouse dev helper: assign to first unready claimed human seat
-		for s in SessionManager.get_claimed_seats():
-			if not bool(s["is_bot"]) and not bool(s["ready"]):
-				var sidx: int = int(s["seat_index"])
-				if SessionManager.set_seat_character(sidx, c.id):
-					_cursor_by_seat[sidx] = index
-					SessionManager.set_seat_ready(sidx, true)
-					return
-	)
-	box.add_child(name_btn)
-
-	_cards[c.id] = {"panel": panel, "tags_row": tags_row, "ready_lbl": ready_lbl}
+	_cards[c.id] = {"panel": panel, "tags_row": tags_row, "ready_lbl": ready_lbl, "rig": rig}
 	return panel
+
+
+## A click picks for the first player who has not locked in yet.
+func _pick_with_mouse(char_id: String, index: int) -> void:
+	for s in SessionManager.get_claimed_seats():
+		var sidx: int = int(s["seat_index"])
+		if not bool(s["is_bot"]) and not bool(s["ready"]) and SessionManager.set_seat_character(sidx, char_id):
+			_cursor_by_seat[sidx] = index
+			SessionManager.set_seat_ready(sidx, true)
+			return
 
 
 func _physics_process(_delta: float) -> void:
@@ -190,11 +176,20 @@ func _physics_process(_delta: float) -> void:
 			if InputRouter.is_action_just_pressed(sidx):
 				if SessionManager.set_seat_character(sidx, all_chars[cur].id):
 					SessionManager.set_seat_ready(sidx, true)
+			elif InputRouter.is_secondary_just_pressed(sidx):
+				SceneRouter.go_to("join", "peel")
+				return
 		elif InputRouter.is_secondary_just_pressed(sidx):
 			SessionManager.set_seat_ready(sidx, false)
 
 	if SessionManager.are_all_claimed_ready():
 		SceneRouter.go_to("join", "peel") # back to the pizza, which runs the countdown
+
+
+## Escape, or B on a pad that has not joined. A joined pad's B unlocks its pick first.
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and not (event is InputEventJoypadButton and InputRouter.get_seat_for_device(event.device) != -1):
+		SceneRouter.go_to("join", "peel")
 
 
 func _refresh_cards() -> void:
@@ -218,8 +213,8 @@ func _refresh_cards() -> void:
 				var cdata := Palette.get_character(char_id)
 				var tag := Label.new()
 				tag.text = "P%d" % (int(s["seat_index"]) + 1)
-				Palette.style_label(tag, 26, cdata.get_contrast_color())
-				tag.add_theme_stylebox_override("normal", Palette.make_flat_box(cdata.color, Palette.NAVY, 2, 4, 8, 2))
+				Palette.style_label(tag, 40, cdata.get_contrast_color())
+				tag.add_theme_stylebox_override("normal", Palette.make_flat_box(cdata.color, Palette.NAVY, 4, 8, 14, 0))
 				tags_row.add_child(tag)
 				if bool(s["ready"]):
 					locked = true
@@ -227,8 +222,16 @@ func _refresh_cards() -> void:
 					has_live_cursor = true
 
 		var ready_lbl: Label = entry["ready_lbl"]
+		if locked and not ready_lbl.visible:
+			(entry["rig"] as CharacterRig).trigger_squash(Vector2(1.3, 0.7))
 		ready_lbl.visible = locked
-		var panel: PanelContainer = entry["panel"]
-		var border_col := Palette.RED if has_live_cursor else Palette.NAVY
-		var border_w := 6 if has_live_cursor else 4
-		panel.add_theme_stylebox_override("panel", Palette.make_flat_box(Palette.PAPER, border_col, border_w, 12, 12, 10))
+		(entry["rig"] as CharacterRig).set_pose("win" if locked else "idle")
+		var panel: Panel = entry["panel"]
+		var box := Palette.make_flat_box(Palette.PAPER, Palette.NAVY, 5, 14)
+		if has_live_cursor: # red double outline
+			box.border_color = Palette.RED
+			box.set_border_width_all(13)
+			box.set_expand_margin_all(6.0)
+		panel.set_meta(&"cursor", has_live_cursor)
+		panel.queue_redraw()
+		panel.add_theme_stylebox_override("panel", box)

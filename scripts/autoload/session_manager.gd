@@ -6,6 +6,8 @@ signal seats_changed
 signal standings_changed
 
 const MAX_SEATS: int = 8
+const SETTINGS_PATH: String = "user://settings.cfg"
+const ROUND_CHOICES: Array[int] = [3, 5, 7, 10]
 
 # Match configuration
 var rounds_per_match: int = 5
@@ -32,6 +34,38 @@ var tiebreaker_seats: Array[int] = []
 
 func _ready() -> void:
 	reset_seats()
+	load_settings()
+
+
+func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("match", "rounds", rounds_per_match)
+	cfg.set_value("match", "sudden_death", sudden_death_tiebreaker)
+	cfg.set_value("match", "include_stubs", include_stubs)
+	cfg.set_value("system", "rumble", InputRouter.rumble_enabled)
+	cfg.set_value("system", "fullscreen", is_fullscreen())
+	cfg.save(SETTINGS_PATH)
+
+
+func load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return # first launch keeps the defaults
+	var rounds: int = int(cfg.get_value("match", "rounds", rounds_per_match))
+	rounds_per_match = rounds if ROUND_CHOICES.has(rounds) else rounds_per_match
+	sudden_death_tiebreaker = bool(cfg.get_value("match", "sudden_death", sudden_death_tiebreaker))
+	include_stubs = bool(cfg.get_value("match", "include_stubs", include_stubs))
+	InputRouter.rumble_enabled = bool(cfg.get_value("system", "rumble", true))
+	if bool(cfg.get_value("system", "fullscreen", false)) and not OS.has_feature("web"): # browsers need a click first
+		set_fullscreen(true)
+
+
+func is_fullscreen() -> bool:
+	return DisplayServer.window_get_mode() >= DisplayServer.WINDOW_MODE_FULLSCREEN
+
+
+func set_fullscreen(on: bool) -> void:
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
 func reset_seats() -> void:

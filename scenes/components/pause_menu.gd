@@ -1,11 +1,27 @@
 class_name PauseMenu
 extends CanvasLayer
-## Freezes the round until someone resumes or quits. Opened by GameplayHost.
+## Freezes the round or the standings until someone resumes or quits.
 ## Only the player who paused can use it, so a rival mashing A cannot unpause by accident.
 
 const KEYBOARD: int = -1
 
 var _owner_seat: int = KEYBOARD
+
+
+## Opens over `screen` when a joined pad presses START or a keyboard presses Escape.
+static func open_for(event: InputEvent, screen: Node) -> PauseMenu:
+	if not event.is_pressed() or event.is_echo() or SceneRouter.is_busy(): # never freeze a transition
+		return null
+	var seat: int = KEYBOARD
+	if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START:
+		seat = InputRouter.get_seat_for_device(event.device)
+		if seat == -1:
+			return null
+	elif not (event is InputEventKey and event.keycode == KEY_ESCAPE):
+		return null
+	var menu := PauseMenu.new(seat)
+	screen.add_child(menu)
+	return menu
 
 
 func _init(owner_seat: int = KEYBOARD) -> void:
