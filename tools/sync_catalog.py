@@ -85,6 +85,15 @@ def main() -> None:
         if scene_disk_path.exists() and status == "planned":
             status = "prototype"
 
+        default_scoring = {
+            "Free-for-all": "Individual",
+            "Duel": "Duel",
+            "Teams": "Fixed Teams",
+            "Pairs": "Pairs",
+            "One vs. the rest": "Individual",
+            "All together": "Co-op",
+        }.get(fmt, "Individual")
+
         minigames.append(
             {
                 "catalog_idx": idx,
@@ -100,6 +109,7 @@ def main() -> None:
                 "player_counts": sizes,
                 "duration_sec": duration_sec,
                 "format": fmt,
+                "scoring_mode": prev_entry.get("scoring_mode", default_scoring),
                 "genre": genre,
                 "tier": tier,
                 "priority_order": order,

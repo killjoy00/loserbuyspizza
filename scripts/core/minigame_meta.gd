@@ -15,6 +15,7 @@ var playtest_note: String = ""
 var player_counts: Array[int] = []
 var duration_sec: int = 60
 var format: String = "Free-for-all"
+var scoring_mode: String = "Individual" # Individual | Duel | Fixed Teams | Pairs | Fixed 1vRest | Co-op
 var genre: String = "Combat"
 var tier: String = "Next"
 var priority_order: int = 0
@@ -42,6 +43,7 @@ static func from_dict(data: Dictionary) -> MinigameMeta:
 		m.player_counts.append(int(count))
 	m.duration_sec = int(data.get("duration_sec", 60))
 	m.format = str(data.get("format", "Free-for-all"))
+	m.scoring_mode = str(data.get("scoring_mode", "Individual"))
 	m.genre = str(data.get("genre", "Combat"))
 	m.tier = str(data.get("tier", "Next"))
 	m.priority_order = int(data.get("priority_order", 0))

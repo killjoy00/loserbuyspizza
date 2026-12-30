@@ -1,10 +1,11 @@
 class_name RoundResult
 extends RefCounted
 ## Standardized output returned by every minigame when a round finishes.
-## Converts raw round scores / team outcomes into normalized match points.
+## Uses explicit `scoring_mode` (never inferred from gameplay `format`) to convert
+## raw round scores / team outcomes into normalized match points.
 
 var minigame_idx: int = 0
-var format: String = "Free-for-all"
+var scoring_mode: String = "Individual"
 var raw_scores: Dictionary = {} # seat_index (int) -> float
 var match_points: Dictionary = {} # seat_index (int) -> int
 var seat_teams: Dictionary = {} # optional: seat_index (int) -> team_id (int)
@@ -16,20 +17,26 @@ static func from_raw_scores(
 	meta: MinigameMeta,
 	scores: Dictionary,
 	teams: Dictionary = {},
-	coop_ok: bool = true
+	coop_ok: bool = true,
+	explicit_scoring_mode: String = ""
 ) -> RoundResult:
 	var res := RoundResult.new()
 	res.minigame_idx = meta.catalog_idx if meta else 0
-	res.format = meta.format if meta else "Free-for-all"
+	if not explicit_scoring_mode.is_empty():
+		res.scoring_mode = explicit_scoring_mode
+	elif meta and not meta.scoring_mode.is_empty():
+		res.scoring_mode = meta.scoring_mode
+	else:
+		res.scoring_mode = "Individual"
 	res.raw_scores = scores.duplicate(true)
 	res.seat_teams = teams.duplicate(true)
 	res.coop_succeeded = coop_ok
-	res.match_points = _compute_match_points(res.format, res.raw_scores, res.seat_teams, res.coop_succeeded)
+	res.match_points = _compute_match_points(res.scoring_mode, res.raw_scores, res.seat_teams, res.coop_succeeded)
 	return res
 
 
 static func _compute_match_points(
-	fmt: String,
+	mode: String,
 	scores: Dictionary,
 	teams: Dictionary,
 	coop_ok: bool
@@ -41,7 +48,7 @@ static func _compute_match_points(
 	if n == 0:
 		return out
 
-	match fmt:
+	match mode:
 		"Duel":
 			if n == 2:
 				var a: int = int(seats[0])
@@ -58,9 +65,9 @@ static func _compute_match_points(
 					out[a] = 1
 					out[b] = 3
 				return out
-			return _rank_ffa(seats, scores)
+			return _rank_individual(seats, scores)
 
-		"Teams":
+		"Fixed Teams":
 			if teams.size() == n:
 				var team_totals: Dictionary = {}
 				for s in seats:
@@ -83,7 +90,7 @@ static func _compute_match_points(
 					else:
 						out[s] = 1
 				return out
-			return _rank_ffa(seats, scores)
+			return _rank_individual(seats, scores)
 
 		"Pairs":
 			if teams.size() == n:
@@ -92,14 +99,14 @@ static func _compute_match_points(
 					var pid: int = int(teams[s])
 					pair_totals[pid] = float(pair_totals.get(pid, 0.0)) + float(scores[s])
 				var pair_ids: Array = pair_totals.keys()
-				var pair_points: Dictionary = _rank_ffa(pair_ids, pair_totals)
+				var pair_points: Dictionary = _rank_individual(pair_ids, pair_totals)
 				for s in seats:
 					var pid: int = int(teams[s])
 					out[s] = int(pair_points.get(pid, 1)) * 2
 				return out
-			return _rank_ffa(seats, scores)
+			return _rank_individual(seats, scores)
 
-		"One vs. the rest":
+		"Fixed 1vRest":
 			if teams.size() == n:
 				var solo_seat: int = -1
 				var hunter_seats: Array = []
@@ -122,20 +129,21 @@ static func _compute_match_points(
 						for h in hunter_seats:
 							out[h] = 4 if is_equal_approx(float(scores[h]), hunter_best) else 3
 					return out
-			return _rank_ffa(seats, scores)
+			return _rank_individual(seats, scores)
 
-		"All together":
-			var base: Dictionary = _rank_ffa(seats, scores)
+		"Co-op":
+			var base: Dictionary = _rank_individual(seats, scores)
 			if not coop_ok:
 				for s in base.keys():
 					base[s] = maxi(0, int(base[s]) - 1)
 			return base
 
 		_:
-			return _rank_ffa(seats, scores)
+			# "Individual"
+			return _rank_individual(seats, scores)
 
 
-static func _rank_ffa(keys: Array, scores: Dictionary) -> Dictionary:
+static func _rank_individual(keys: Array, scores: Dictionary) -> Dictionary:
 	var sorted_keys: Array = keys.duplicate()
 	sorted_keys.sort_custom(func(a, b) -> bool:
 		var sa: float = float(scores[a])

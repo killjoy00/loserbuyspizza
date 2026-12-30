@@ -1,6 +1,6 @@
 class_name BotBrain
 extends RefCounted
-## Simple deterministic-ish bot input stub so 2-8 player rounds can be solo-tested.
+## Seeded bot input stub (same seed -> same behavior) for solo 2-8p testing.
 
 var seat_index: int = 0
 var move_vector: Vector2 = Vector2.ZERO
@@ -10,9 +10,10 @@ var _action_timer: float = 0.0
 var _pending_action: bool = false
 
 
-func _init(p_seat_index: int) -> void:
+func _init(p_seat_index: int, p_seed: int = 0) -> void:
 	seat_index = p_seat_index
-	_rng.seed = 1000 + p_seat_index * 97 + int(Time.get_ticks_msec() % 997)
+	var base_seed: int = p_seed if p_seed != 0 else 1000
+	_rng.seed = base_seed + p_seat_index * 97
 	_pick_new_direction()
 	_action_timer = _rng.randf_range(0.6, 1.8)
 
