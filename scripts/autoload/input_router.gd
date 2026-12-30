@@ -24,6 +24,7 @@ var _curr_state: Dictionary = {}
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS # pads can still reconnect while the round is paused
 	# Godot 4.3's built-in ui_accept / ui_cancel have no joypad button.
 	_add_pad_button(&"ui_accept", JOY_BUTTON_A)
 	_add_pad_button(&"ui_cancel", JOY_BUTTON_B)
@@ -174,6 +175,12 @@ func is_just_pressed(seat_index: int, button: String) -> bool:
 
 func is_held(seat_index: int, button: String) -> bool:
 	return bool(_curr_state.get(get_device_for_seat(seat_index), {}).get(button, false))
+
+
+## Buttons held right now will not count as "just pressed" on the next tick.
+func ignore_held_buttons() -> void:
+	for dev_id in get_all_active_device_ids():
+		_curr_state[dev_id] = _sample_device_buttons(dev_id)
 
 
 func rumble(seat_index: int, weak: float, strong: float, sec: float) -> void:

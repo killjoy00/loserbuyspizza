@@ -6,6 +6,7 @@ These rules apply uniformly across every minigame unless a specific game definit
 
 - Virtual resolution is `1920x1080` (`canvas_items` stretch, `keep` aspect; tested at `1280x720`).
 - `GameplayHost` renders all HUD chrome (top-center stopwatch, upper-left red intro ribbon, fixed-order bottom `SeatPlate` bar) on its own dedicated `CanvasLayer` so world `z_index` layers can never draw over HUD elements. Upper right stays clear.
+- **START is reserved for pause.** `GameplayHost` freezes the whole round, so games never bind START. Run every timer from the `delta` passed to `_on_minigame_tick()`: `get_tree().create_timer()` keeps counting while paused.
 - Every minigame frames its entire arena (including outer walls) inside `ArenaController.playable_rect(viewport)`, which reserves margins of **`110px` from top** and **`150px` from bottom** (`820px` playable height at `1920x1080`, uniformly scaled to `546.7px` at `1280x720`).
 
 ## 2. 12% Minimum Sprite Height & Readability
