@@ -132,7 +132,6 @@ func _on_minigame_setup() -> void:
 			"freeze_uses": FREEZE_USES_PER_ROUND,
 			"freeze_timer": 0.0,
 			"finish_time": 9999.0,
-			"finish_rank": 0,
 			"dust_cd": 0.0,
 			"bot_sprint_at": rng.randf_range(BOT_SPRINT_MIN_PROGRESS, BOT_SPRINT_MAX_PROGRESS),
 			"bot_pause_timer": rng.randf_range(1.2, 4.0),
@@ -173,13 +172,8 @@ func _on_minigame_setup() -> void:
 
 
 func _on_seat_leaving(seat_index: int) -> void:
-	var rank: int = int(_players[seat_index]["finish_rank"])
-	if rank == 0:
-		return
-	_checkout_count -= 1
-	for p in _players.values(): # everyone who got out after them moves up one
-		if int(p["finish_rank"]) > rank:
-			p["finish_rank"] = int(p["finish_rank"]) - 1
+	if int(_players[seat_index]["state"]) == PlayerState.CHECKED_OUT:
+		_checkout_count -= 1
 
 func _on_minigame_start() -> void:
 	pass
@@ -302,7 +296,6 @@ func _step_players(delta: float, in_last_call: bool) -> void:
 			p["state"] = PlayerState.CHECKED_OUT
 			p["finish_time"] = _elapsed
 			_checkout_count += 1
-			p["finish_rank"] = _checkout_count
 			if _first_checkout_time < 0.0:
 				_first_checkout_time = _elapsed
 			set_seat_score(seat_idx, MAX_PROGRESS_SCORE)

@@ -37,6 +37,8 @@ var _repeat_tick: bool = false # second tick of a DOUBLE SPEED frame
 var _slides: Dictionary = {} # "seat:input" -> current value under SLIPPERY
 var _bot_hands: Dictionary = {} # "seat:input" -> what a slower bot is doing or about to press
 var _bot_rng := RandomNumberGenerator.new()
+var _bot_pressing: Dictionary = {} # "seat:input" -> true while a bot keeps the button down
+var _stick_counted_at: Dictionary = {} # seat_index -> _clock, so a stick read twice in a tick counts once
 
 
 func setup_round(game_meta: MinigameMeta, seats: Array[Dictionary], p_seed: int = 0) -> void:
@@ -94,7 +96,7 @@ func _tick(delta: float) -> void:
 	if not is_running or _finished:
 		return
 	_clock += delta
-	_count_human_stats(delta)
+	_count_human_presses()
 	for brain in _bot_brains.values():
 		brain.step(delta)
 	time_remaining = maxf(0.0, time_remaining - delta)
@@ -152,16 +154,26 @@ func remove_seat(seat_index: int) -> void:
 			var rig: Variant = by_seat[seat_index]["rig"] if holder == &"_players" else by_seat[seat_index]
 			(rig as Node).queue_free()
 			by_seat.erase(seat_index)
+	queue_redraw() # nothing ticks during the instructions, so their name tag would stay on screen
+	for child in get_children():
+		if child is CanvasItem:
+			child.queue_redraw()
 	_end_if_no_contest()
 
 
 func _end_if_no_contest() -> void:
+	if is_running and (active_seats.size() < 2 or _sides_left() < 2):
+		finish_with_current_scores()
+
+
+## How many players or teams still compete. Override if partners share a side in a way `seat_teams` does not say.
+func _sides_left() -> int:
+	if not scoring_mode in ["Fixed Teams", "Fixed 1vRest", "Pairs"]:
+		return active_seats.size()
 	var sides: Dictionary = {}
 	for team: int in seat_teams.values():
 		sides[team] = true
-	var team_game: bool = scoring_mode in ["Fixed Teams", "Fixed 1vRest", "Pairs"]
-	if is_running and (active_seats.size() < 2 or (team_game and sides.size() < 2)):
-		finish_with_current_scores()
+	return sides.size()
 
 
 func set_seat_score(seat_index: int, value: int) -> void:
@@ -190,6 +202,16 @@ func finish_with_sort_keys(keys: Dictionary) -> void:
 	finish_with_result(RoundResult.from_raw_scores(meta, ranks, seat_teams, true, scoring_mode))
 
 
+## For team games. Ranks teams by the totals on screen. Adding up seat scores instead would rob a team that lost a player.
+## totals: team id -> score.
+func finish_with_team_totals(totals: Dictionary) -> void:
+	var shares: Dictionary = {}
+	for seat_index: int in seat_teams:
+		var team: int = seat_teams[seat_index]
+		shares[seat_index] = float(totals[team]) / seat_teams.values().count(team)
+	finish_with_result(RoundResult.from_raw_scores(meta, shares, seat_teams, true, scoring_mode))
+
+
 func finish_with_result(result: RoundResult) -> void:
 	if _finished:
 		return
@@ -202,6 +224,7 @@ func get_seat_move_vector(seat_index: int) -> Vector2:
 	if _bot_brains.has(seat_index):
 		return _bot_brains[seat_index].move_vector
 	var move: Vector2 = InputRouter.get_move_vector(seat_index)
+	_count_stick(seat_index, move.length())
 	if house_rule == "mirrored":
 		move.x = -move.x
 	return _slip(seat_index, "move", move)
@@ -247,7 +270,6 @@ func bot_play(seat_index: int, wanted: Variant, held: Array = []) -> Variant:
 
 func _bot_input(seat_index: int, key: String, wanted: Variant, is_held: bool) -> Variant:
 	var id: String = "%d:%s" % [seat_index, key]
-	var seat_stats: Dictionary = stats.get(seat_index, {"presses": 0, "moving": 0.0, "time": 0.0})
 	var is_press: bool = wanted is bool and not is_held
 	var out: Variant = wanted
 	if BOT_REACTION.has(bot_level):
@@ -267,14 +289,14 @@ func _bot_input(seat_index: int, key: String, wanted: Variant, is_held: bool) ->
 			if _clock >= float(hand["at"]):
 				hand["at"] = -1.0
 	if is_press:
-		seat_stats["presses"] += int(out)
+		if out and not _bot_pressing.get(id, false):
+			stats[seat_index]["presses"] += 1
+		_bot_pressing[id] = out
 		return out
 	if out is bool:
 		return out
-	if key in ["move", "mx", str(TYPE_VECTOR2), str(TYPE_FLOAT)] and not HouseRules.is_reading_game(meta):
-		var dt: float = get_physics_process_delta_time()
-		seat_stats["time"] += dt
-		seat_stats["moving"] += dt * float((out as Vector2).length() > 0.3 if out is Vector2 else absf(out) > 0.3)
+	if key in ["move", "mx", str(TYPE_VECTOR2), str(TYPE_FLOAT)]:
+		_count_stick(seat_index, (out as Vector2).length() if out is Vector2 else absf(out))
 	return _slip(seat_index, key, out)
 
 
@@ -295,16 +317,22 @@ func flash_hz(hz: float) -> float:
 
 
 ## Bots are counted in bot_play().
-func _count_human_stats(delta: float) -> void:
+func _count_human_presses() -> void:
 	for seat_index: int in stats:
-		if _bot_brains.has(seat_index):
+		if _repeat_tick or _bot_brains.has(seat_index):
 			continue
-		var s: Dictionary = stats[seat_index]
-		if not HouseRules.is_reading_game(meta):
-			s["time"] += delta
-			s["moving"] += delta * float(InputRouter.get_move_vector(seat_index).length() > 0.3)
 		for button: String in ["confirm", "cancel"]:
-			s["presses"] += int(not _repeat_tick and InputRouter.is_just_pressed(seat_index, button))
+			stats[seat_index]["presses"] += int(InputRouter.is_just_pressed(seat_index, button))
+
+
+## Time counts only while the game reads this stick: a player who is knocked out is not standing still.
+func _count_stick(seat_index: int, push: float) -> void:
+	if HouseRules.is_reading_game(meta) or _stick_counted_at.get(seat_index, -1.0) == _clock:
+		return
+	_stick_counted_at[seat_index] = _clock
+	var sec: float = get_physics_process_delta_time()
+	stats[seat_index]["time"] += sec
+	stats[seat_index]["moving"] += sec * float(push > 0.3)
 
 
 func spawn_character_rig(seat: Dictionary, world_pos: Vector2) -> CharacterRig:

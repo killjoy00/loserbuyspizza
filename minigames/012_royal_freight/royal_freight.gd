@@ -233,7 +233,7 @@ func _finish_with_winner() -> void:
 	for sidx in _seat_order:
 		var tid: int = int(_players[sidx]["team"])
 		set_seat_score(sidx, MAX_BAR_PERCENT if tid == _winner_team else mini(99, int(round(_team_best_bar(tid) * 100.0))))
-	finish_with_current_scores()
+	finish_with_team_totals({_winner_team: 1, 1 - _winner_team: 0})
 
 
 func _step_players(delta: float) -> void:

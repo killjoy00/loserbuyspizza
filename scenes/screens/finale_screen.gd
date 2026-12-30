@@ -40,14 +40,14 @@ func _ready() -> void:
 	winners.assign(ranked.slice(0, ranked.size() - losers.size()))
 	var awards := Awards.give(winners, SessionManager.history, SessionManager.seat_stats)
 	var roomy: bool = losers.size() == 1 and winners.size() <= 3
-	var step := Vector2(330, 0) if roomy else Vector2(245, 268)
+	var step := Vector2(330, 0) if roomy else Vector2(245, 304) # row two's antenna clears row one's caption
 	for i in range(winners.size()):
 		var w: Dictionary = winners[i]
 		var col: int = i % 4
 		var row: int = int(i / 4)
 		var rig := CHARACTER_RIG_SCENE.instantiate() as CharacterRig
 		add_child(rig)
-		rig.position = (Vector2(200, 560) if roomy else Vector2(165, 470)) + step * Vector2(col, row)
+		rig.position = (Vector2(200, 560) if roomy else Vector2(165, 462)) + step * Vector2(col, row)
 		rig.configure(str(w["character_id"]), int(w["seat_index"]), false, 1.6 if roomy else 1.15)
 		rig.set_pose("win")
 		rig.holds_slice = true

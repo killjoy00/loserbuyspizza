@@ -145,6 +145,11 @@ func _on_minigame_setup() -> void:
 	_fx_layer.queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	for theirs: Array[Dictionary] in [_charges, _blasts]:
+		theirs.assign(theirs.filter(func(c: Dictionary) -> bool: return int(c["owner"]) != seat_index))
+
+
 func _on_minigame_start() -> void:
 	for sidx in _seat_order:
 		(_players[sidx]["rig"] as CharacterRig).trigger_squash(Vector2(1.16, 0.86))

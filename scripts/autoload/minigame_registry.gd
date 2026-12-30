@@ -115,9 +115,10 @@ func draw_games(
 		pool.assign(_all)
 	pool = _narrow(pool, func(m: MinigameMeta) -> bool: return not excluded.has(m.catalog_idx))
 
-	if fast_tiebreaker_only:
-		pool = _narrow(pool, func(m: MinigameMeta) -> bool:
-			return m.duration_sec <= 45 and m.format in ["Free-for-all", "Duel"] and not TIE_PRONE_GENRES.has(m.genre))
+	if fast_tiebreaker_only: # most important first, in case the group switched off every game that passes all three
+		pool = _narrow(pool, func(m: MinigameMeta) -> bool: return not TIE_PRONE_GENRES.has(m.genre))
+		pool = _narrow(pool, func(m: MinigameMeta) -> bool: return m.format in ["Free-for-all", "Duel"])
+		pool = _narrow(pool, func(m: MinigameMeta) -> bool: return m.duration_sec <= 45)
 
 	var drawn: Array[MinigameMeta] = []
 	var genres: Array[String] = [last_genre]

@@ -460,8 +460,9 @@ func _pass_bag() -> void:
 	var tpos: Vector2 = _players[_thief_seat]["pos"]
 	var best_chaser: int = -1
 	var best_d: float = 999999.0
+	var anyone_here: bool = _seat_order.any(func(s: int) -> bool: return s != _thief_seat and is_seat_connected(s))
 	for sidx in _seat_order:
-		if sidx == _thief_seat or not is_seat_connected(sidx):
+		if sidx == _thief_seat or (anyone_here and not is_seat_connected(sidx)): # every pad out: one of them holds it until a pad is back
 			continue
 		var d: float = tpos.distance_to(_players[sidx]["pos"])
 		if d < best_d:

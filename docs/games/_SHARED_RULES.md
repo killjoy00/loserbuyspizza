@@ -51,6 +51,8 @@ Every world entity uses strictly separated `z_index` bands so lower grounded cha
 - While disconnected mid-round, the seat receives neutral input (`move = (0, 0)`, no button presses). Timed sub-states must always auto-resolve so a disconnected seat never stalls a round.
 - Only games with **asymmetric roles** (e.g., solo role in `One vs. the rest`) specify a disconnect override in their Edge Cases section.
 - **Leaving is different: the player is gone.** `MinigameBase.remove_seat()` drops the seat from `active_seats` and the scores, and from `_seat_order`, `_players` (with its `"rig"`) and `_rigs`, so use those names. Anything else a seat owns (projectiles, a held item, the thief or captain role) is cleaned up in `_on_seat_leaving(seat_index)`.
+- **Team games finish with `finish_with_team_totals()`**, passing the totals the screen shows. `finish_with_current_scores()` adds up the seats that are left, so a team that lost a player could win on screen and lose the round.
+- A round ends early when one player or team is left. If partners share a side in a way `seat_teams` does not say, override `_sides_left()`.
 
 ## 8. Match-Level End Conditions & Point Conversion
 
@@ -71,6 +73,6 @@ Every minigame must pass these baseline tests in addition to its game-specific P
 
 ## 10. Bots & House Rules
 
-- Write one bot that plays as well as it can, and return its decision through `bot_play(seat_index, wanted)`. That adds the reaction time, missed presses and slower stick of the easier levels, and counts the bot's presses. `wanted` is a `Vector2`, a number, a `bool`, or a `Dictionary` of them. Name any `bool` that is held rather than pressed in the third argument.
+- Write one bot that plays as well as it can, and return its decision through `bot_play(seat_index, wanted)`. That adds the reaction time, missed presses and slower stick of the easier levels, and counts the bot's presses. `wanted` is a stick (a `Vector2`, or a `float` from -1 to 1), a `bool`, or a `Dictionary` of them. Name any `bool` that is held rather than pressed in the third argument. Do not pass anything else, such as a lane number: the easier levels scale every number like a stick.
 - A bot that guesses, as in trivia, scales its chance of being right by `BOT_SKILL[bot_level]`.
 - House rules need no work in a game: they act on ticks and sticks in the base class. Read input only through the `get_seat_*` and `is_seat_*` helpers, and time only from `delta`.

@@ -33,8 +33,8 @@ var practice_seats: Array[Dictionary] = []
 var current_round_number: int = 0
 var current_minigame: MinigameMeta
 var current_rule: String = "" # house rule this round is played under
-var picked_by_loser: bool = false # the bill holder chose this round
-var history: Array[Dictionary] = [] # one per finished round: {title, points, loser, picked, tiebreaker}
+var picked_by: int = -1 # the bill holder who chose this round, or -1
+var history: Array[Dictionary] = [] # one per finished round: {title, points, loser, picked_by, tiebreaker}
 var seat_stats: Dictionary = {} # seat_index -> {presses, moving, time} over the match
 var played_indices: Array[int] = [] # oldest first, kept across rematches so games do not repeat
 var last_genre: String = ""
@@ -71,19 +71,23 @@ func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) != OK:
 		return # first launch keeps the defaults
-	var rounds: int = int(cfg.get_value("match", "rounds", rounds_per_match))
+	# A damaged or hand-edited value of the wrong type counts as missing
+	var read := func(section: String, key: String, fallback: Variant) -> Variant:
+		var value: Variant = cfg.get_value(section, key, fallback)
+		return value if typeof(value) == typeof(fallback) else fallback
+	var rounds: int = read.call("match", "rounds", rounds_per_match)
 	rounds_per_match = rounds if ROUND_CHOICES.has(rounds) else rounds_per_match
-	sudden_death_tiebreaker = bool(cfg.get_value("match", "sudden_death", sudden_death_tiebreaker))
-	include_stubs = bool(cfg.get_value("match", "include_stubs", include_stubs))
-	instructions_wait = clampi(int(cfg.get_value("match", "instructions_wait", instructions_wait)), 0, Wait.size() - 1) as Wait
-	loser_picks = bool(cfg.get_value("match", "loser_picks", loser_picks))
-	var rule: String = str(cfg.get_value("match", "house_rule", ""))
+	sudden_death_tiebreaker = read.call("match", "sudden_death", sudden_death_tiebreaker)
+	include_stubs = read.call("match", "include_stubs", include_stubs)
+	instructions_wait = clampi(read.call("match", "instructions_wait", instructions_wait), 0, Wait.size() - 1) as Wait
+	loser_picks = read.call("match", "loser_picks", loser_picks)
+	var rule: String = read.call("match", "house_rule", "")
 	house_rule_setting = rule if HouseRules.NAMES.has(rule) or rule == HouseRules.SURPRISE else ""
-	var level: String = str(cfg.get_value("match", "bot_level", bot_level))
+	var level: String = read.call("match", "bot_level", bot_level)
 	bot_level = level if MinigameBase.BOT_SKILL.has(level) else bot_level
-	excluded_games.assign(cfg.get_value("match", "excluded_games", []))
-	InputRouter.rumble_enabled = bool(cfg.get_value("system", "rumble", true))
-	if bool(cfg.get_value("system", "fullscreen", false)) and not OS.has_feature("web"): # browsers need a click first
+	excluded_games.assign((read.call("match", "excluded_games", []) as Array).filter(func(idx: Variant) -> bool: return idx is int))
+	InputRouter.rumble_enabled = read.call("system", "rumble", true)
+	if read.call("system", "fullscreen", false) and not OS.has_feature("web"): # browsers need a click first
 		set_fullscreen(true)
 
 
@@ -183,6 +187,7 @@ func leave_match(seat_index: int) -> void:
 		var ranked := get_ranked_seats()
 		if not ranked.is_empty():
 			current_last_place_seat = int(ranked[-1]["seat_index"])
+		history[-1]["loser"] = current_last_place_seat
 		last_place_streak = 1
 	seat_left.emit(seat_index)
 
@@ -332,7 +337,7 @@ func get_loser_choices() -> Array[MinigameMeta]:
 
 func prepare_next_match_round(loser_choice: MinigameMeta = null) -> MinigameMeta:
 	current_round_number += 1
-	picked_by_loser = loser_choice != null
+	picked_by = current_last_place_seat if loser_choice else -1
 	current_minigame = loser_choice if loser_choice else _draw_games(1)[0]
 	current_rule = HouseRules.for_round(house_rule_setting, current_minigame, current_rule)
 	played_indices.erase(current_minigame.catalog_idx)
@@ -383,7 +388,7 @@ func record_round_result(result: RoundResult, round_stats: Dictionary = {}) -> v
 		"title": current_minigame.title if current_minigame else "",
 		"points": result.match_points.duplicate(),
 		"loser": current_last_place_seat,
-		"picked": picked_by_loser,
+		"picked_by": picked_by,
 		"tiebreaker": was_tiebreaker,
 	})
 	for seat_idx: int in round_stats:

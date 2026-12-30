@@ -161,7 +161,7 @@ func _on_minigame_tick(delta: float) -> void:
 
 
 func _on_minigame_time_up() -> void:
-	finish_with_current_scores()
+	finish_with_team_totals(_team_scores)
 
 
 func _step_players(delta: float) -> void:
@@ -329,9 +329,9 @@ func _step_arrows(delta: float, in_final: bool) -> void:
 				(p["rig"] as CharacterRig).trigger_squash(Vector2(1.30, 0.72))
 
 				var pts: int = FINAL_PIN_POINTS if in_final else PIN_POINTS
-				if owner_idx >= 0 and _players.has(owner_idx):
+				_team_scores[ateam] = int(_team_scores[ateam]) + pts # even if the archer has left since
+				if _players.has(owner_idx):
 					add_seat_score(owner_idx, pts)
-					_team_scores[ateam] = int(_team_scores.get(ateam, 0)) + pts
 				_shake_timer = 0.16
 				_bursts.append({"pos": p["pos"], "radius": 52.0, "age": 0.0, "max_age": 0.30, "color": Palette.MUSTARD})
 				_callouts.append({"pos": (p["pos"] as Vector2) - Vector2(0.0, 46.0), "text": "PINNED! +%d" % pts, "color": Palette.RED if ateam == 0 else Palette.DARK_TEAL, "age": 0.0, "max_age": 0.95})

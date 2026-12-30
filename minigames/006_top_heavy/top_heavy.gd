@@ -173,6 +173,11 @@ func _on_seat_leaving(seat_index: int) -> void:
 	if scoring_mode == "Pairs":
 		scoring_mode = "Individual" # a pair's total would count a lone partner's tower once
 
+
+func _sides_left() -> int:
+	return _bays.size()
+
+
 func _on_minigame_start() -> void:
 	pass
 

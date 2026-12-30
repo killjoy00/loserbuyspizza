@@ -28,7 +28,7 @@ func _init(seat: Dictionary, history: Array[Dictionary], stats: Dictionary) -> v
 		if not h["points"].has(seat_index):
 			continue
 		var name: String = "%s %s" % ["T" if h["tiebreaker"] else str(number), str(h["title"]).trim_suffix("!").to_upper()]
-		if h["picked"] and _held_before(history, h) == seat_index:
+		if h["picked_by"] == seat_index:
 			name += " *"
 			any_picked = true
 		_lines.append([name, RoundResult.ordinal(Awards.place(h["points"], seat_index)), 36, Palette.NAVY])
@@ -42,12 +42,6 @@ func _init(seat: Dictionary, history: Array[Dictionary], stats: Dictionary) -> v
 	if any_picked:
 		_lines.append(["* YOU PICKED THIS ONE", "", 30, Palette.DARK_TEAL])
 	_line_scale = minf(1.0, (MAX_HEIGHT - PAD * 2.0) / _full_height())
-
-
-## Who held the bill going into a round, and so got to pick it.
-func _held_before(history: Array[Dictionary], round_record: Dictionary) -> int:
-	var at: int = history.find(round_record)
-	return int(history[at - 1]["loser"]) if at > 0 else -1
 
 
 func _line_height(line: Array) -> float:

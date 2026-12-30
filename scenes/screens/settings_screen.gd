@@ -4,6 +4,8 @@ extends Control
 const PAD_SLOTS: int = 8
 
 var _pads: Array[Label] = []
+var _stick_side: Dictionary = {} # pad -> -1, 0 or 1: where its stick is pushed
+var _is_new_push: bool = false
 
 
 func _ready() -> void:
@@ -90,6 +92,16 @@ func _ready() -> void:
 	add_child(back)
 
 
+## One push of a stick arrives as many events, and only the first may change a setting.
+func _input(event: InputEvent) -> void:
+	if not event is InputEventJoypadMotion or event.axis != JOY_AXIS_LEFT_X:
+		return
+	var was: int = _stick_side.get(event.device, 0)
+	var side: int = int(signf(event.axis_value)) if absf(event.axis_value) >= (0.5 if was == 0 else 0.35) else 0
+	_stick_side[event.device] = side
+	_is_new_push = side != 0 and side != was
+
+
 ## choices: [[value, "TEXT"], ...]. A or right steps forward, left steps back.
 func _add_row(parent: Control, title: String, choices: Array, read: Callable, write: Callable) -> Button:
 	var btn := _add_button(parent, title)
@@ -100,7 +112,7 @@ func _add_row(parent: Control, title: String, choices: Array, read: Callable, wr
 	btn.pressed.connect(step.bind(1))
 	btn.gui_input.connect(func(event: InputEvent) -> void:
 		for side: Array in [["ui_right", 1], ["ui_left", -1]]:
-			if event.is_action_pressed(side[0]):
+			if event.is_action_pressed(side[0]) and (_is_new_push or not event is InputEventJoypadMotion):
 				step.call(side[1])
 				btn.accept_event()
 	)

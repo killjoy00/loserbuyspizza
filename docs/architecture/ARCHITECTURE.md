@@ -17,6 +17,7 @@ This project is structured to scale cleanly across **all 104 minigames** in [Par
    - Gameplay runs on the physics tick. Draw gameplay randomness from `rng` and cosmetic randomness from `fx_rng`, so an all-bot round replays from the `round_seed` that `GameplayHost` prints.
    - The base class also handles players leaving, house rules, bot levels and the button and movement counts behind the awards. What a game has to do for each is in [_SHARED_RULES.md](../games/_SHARED_RULES.md), sections 4, 7 and 10.
    - Rank by more than the plate score (survival time, secondary tiebreaks) with `finish_with_sort_keys()`.
+   - Team games finish with `finish_with_team_totals()`, so a team that lost a player still gets the result on screen.
 
 3. **Shared Gameplay Primitives (`scripts/shared/`)**
    - Across 104 games, mechanics cluster around a handful of shared systems (top-down/isometric movement + knockback, arena framing, bot input stubs, projectiles, hazards).
