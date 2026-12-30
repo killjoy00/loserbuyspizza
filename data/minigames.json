@@ -94,9 +94,10 @@
       "priority_order": 12,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Run   (Thief only: enter lit doors & vents)",
       "scene_path": "res://minigames/003_getaway/getaway.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Only the thief scores. Tag them to steal the bag."
     },
     {
       "catalog_idx": 4,
@@ -249,9 +250,10 @@
       "priority_order": 4,
       "mobile_origin": false,
       "earlier_shortlist": true,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Walk   HOLD B: Sprint   A: Freeze Shot",
       "scene_path": "res://minigames/008_late_checkout/late_checkout.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Blend in with guests, reach the exit. One freeze shot."
     },
     {
       "catalog_idx": 9,
@@ -1779,9 +1781,10 @@
       "priority_order": 11,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Steer   A: Boost",
       "scene_path": "res://minigames/058_crowd_control/crowd_control.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Lure drones behind you, then cross a charged gate."
     },
     {
       "catalog_idx": 59,
@@ -2902,9 +2905,10 @@
       "priority_order": 2,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Move   A: Bump Dash",
       "scene_path": "res://minigames/097_last_slice/last_slice.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Stay on the giant pizza as slices drop away."
     },
     {
       "catalog_idx": 98,
