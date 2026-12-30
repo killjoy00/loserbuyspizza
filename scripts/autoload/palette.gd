@@ -96,9 +96,36 @@ func style_button(btn: Button, font_size: int = 34, primary: bool = false) -> vo
 	btn.add_theme_stylebox_override("hover", make_flat_box(RED, NAVY, 4, 2, 22, 10))
 	btn.add_theme_stylebox_override("focus", make_flat_box(RED, MUSTARD, 4, 2, 22, 10))
 	btn.add_theme_stylebox_override("pressed", make_flat_box(NAVY, MUSTARD, 4, 2, 22, 10))
+	btn.add_theme_stylebox_override("disabled", make_flat_box(PAPER, NAVY.lerp(PAPER, 0.6), 3, 2, 22, 10))
+	btn.add_theme_color_override("font_disabled_color", NAVY.lerp(PAPER, 0.6))
 
 
 func style_label(lbl: Label, font_size: int = 32, color: Color = NAVY) -> void:
 	lbl.add_theme_font_override("font", get_display_font())
 	lbl.add_theme_font_size_override("font_size", font_size)
 	lbl.add_theme_color_override("font_color", color)
+
+
+## Big title with the red and mustard plates printed slightly off register behind it.
+func make_headline(text: String, font_size: int, ink: Color = NAVY) -> Control:
+	var holder := Control.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var offset: float = maxf(3.0, font_size / 30.0)
+	for plate: Array in [[MUSTARD, offset * 2.0], [RED, offset], [ink, 0.0]]:
+		var lbl := Label.new()
+		lbl.text = text
+		lbl.position = Vector2.ONE * float(plate[1])
+		style_label(lbl, font_size, plate[0])
+		lbl.add_theme_constant_override("line_spacing", -int(font_size * 0.34))
+		holder.add_child(lbl)
+		holder.custom_minimum_size = lbl.get_combined_minimum_size()
+	return holder
+
+
+## Short comic wedges fanning out around a surprised character.
+func draw_shock_lines(canvas: CanvasItem, center: Vector2, radius: float, degrees: Array) -> void:
+	for deg: float in degrees:
+		var dir := Vector2.from_angle(deg_to_rad(deg))
+		var side: Vector2 = dir.orthogonal() * radius * 0.035
+		var base: Vector2 = center + dir * radius
+		canvas.draw_colored_polygon(PackedVector2Array([base, base + dir * radius * 0.26 + side, base + dir * radius * 0.26 - side]), NAVY)

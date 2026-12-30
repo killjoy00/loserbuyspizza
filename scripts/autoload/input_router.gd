@@ -22,6 +22,8 @@ var _waiting_seats: Dictionary = {} # seat -> identity it is waiting for
 var _prev_state: Dictionary = {}
 var _curr_state: Dictionary = {}
 
+var rumble_enabled: bool = true # Settings
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS # pads can still reconnect while the round is paused
@@ -183,9 +185,14 @@ func ignore_held_buttons() -> void:
 		_curr_state[dev_id] = _sample_device_buttons(dev_id)
 
 
+## Any button or direction down right now, seated or not.
+func is_device_active(device_id: int) -> bool:
+	return _sample_device_buttons(device_id).values().has(true)
+
+
 func rumble(seat_index: int, weak: float, strong: float, sec: float) -> void:
 	var dev_id: int = get_device_for_seat(seat_index)
-	if dev_id >= 0:
+	if rumble_enabled and dev_id >= 0:
 		Input.start_joy_vibration(dev_id, weak, strong, sec)
 
 

@@ -7,6 +7,7 @@ extends Control
 const CHARACTER_RIG_SCENE: PackedScene = preload("res://scenes/components/character_rig.tscn")
 const SPLIT_Y: float = 640.0
 
+var _receipt: Receipt # one loser
 var _receipt_progress: float = 0.0
 var _loser_xs: Array[float] = [] # two or more entries: they hold the receipt between them
 
@@ -25,22 +26,8 @@ func _ready() -> void:
 
 	# Offset headline: "<LOSER> BUYS PIZZA." or "<A> & <B> SPLIT THE BILL."
 	var headline_text := _headline_for(losers, ranked.size())
-	var off_m := Label.new()
-	off_m.text = headline_text
-	off_m.position = Vector2(76, 62)
-	Palette.style_label(off_m, 134, Palette.MUSTARD)
-	add_child(off_m)
-
-	var off_r := Label.new()
-	off_r.text = headline_text
-	off_r.position = Vector2(72, 58)
-	Palette.style_label(off_r, 134, Palette.RED)
-	add_child(off_r)
-
-	var headline := Label.new()
-	headline.text = headline_text
-	headline.position = Vector2(68, 54)
-	Palette.style_label(headline, 134, Palette.NAVY)
+	var headline := Palette.make_headline(_headline_for(losers, ranked.size()), 190)
+	headline.position = Vector2(66, -6)
 	add_child(headline)
 
 	# Winners celebrating on the left
@@ -52,50 +39,47 @@ func _ready() -> void:
 		var row: int = int(i / 4)
 		var rig := CHARACTER_RIG_SCENE.instantiate() as CharacterRig
 		add_child(rig)
-		rig.position = Vector2(180 + col * 215, 515 + row * 230)
-		rig.configure(str(w["character_id"]), int(w["seat_index"]), false, 1.35)
+		rig.position = Vector2(160 + col * 235, 530 + row * 230)
+		rig.configure(str(w["character_id"]), int(w["seat_index"]), false, 1.4)
 		rig.set_pose("win")
+		rig.holds_slice = true
 
 	# Loser on the right holding the unrolling bill, or tied losers spread along it
 	if losers.size() == 1:
-		_add_loser(losers[0], Vector2(1465, 430), 2.3)
+		_receipt = Receipt.new(PackedVector2Array([
+			Vector2(1350, 505), Vector2(1270, 640), Vector2(1290, 800), Vector2(1480, 890), Vector2(1720, 860),
+			Vector2(1820, 750), Vector2(1700, 690), Vector2(1470, 720), Vector2(1240, 830), Vector2(1190, 960),
+			Vector2(1370, 1010), Vector2(1600, 975), Vector2(1840, 1010),
+		]), 108.0)
+		_add_loser(losers[0], Vector2(1530, 400), 3.2)
+		add_child(_receipt)
 	else:
 		var gap: float = maxf(560.0 / float(losers.size() - 1), 190.0)
 		for i in range(losers.size()):
 			_loser_xs.append(1740.0 - gap * float(losers.size() - 1 - i))
 			_add_loser(losers[i], Vector2(_loser_xs[i], SPLIT_Y), minf(1.9, gap / 170.0))
 
-	# Bottom-left REMATCH / MENU buttons matching Plate 06
+	# Bottom-left REMATCH / MENU matching Plate 06. SceneRouter handles B.
 	var actions := HBoxContainer.new()
-	actions.position = Vector2(72, 946)
-	actions.add_theme_constant_override("separation", 24)
+	actions.position = Vector2(72, 966)
+	actions.add_theme_constant_override("separation", 48)
 	add_child(actions)
-
-	var btn_rematch := Button.new()
-	btn_rematch.text = "A  REMATCH"
-	Palette.style_button(btn_rematch, 44, true)
-	btn_rematch.pressed.connect(func() -> void:
+	var btn_rematch := PromptButton.new("A", "REMATCH", func() -> void:
 		if SceneRouter.is_busy():
 			return
 		SessionManager.rematch_keeping_seats()
 		if not SessionManager.is_single_minigame_mode:
 			SessionManager.prepare_next_match_round()
 		SceneRouter.go_to("gameplay", "stamp")
-	)
+	, 60)
+	btn_rematch.focus_mode = Control.FOCUS_ALL
 	actions.add_child(btn_rematch)
-
-	var btn_menu := Button.new()
-	btn_menu.text = "B  MENU"
-	Palette.style_button(btn_menu, 44, false)
-	btn_menu.pressed.connect(func() -> void:
-		SceneRouter.go_to("title", "peel")
-	)
-	actions.add_child(btn_menu)
+	actions.add_child(PromptButton.new("B", "MENU", SceneRouter.go_to.bind("title"), 60))
 
 	create_tween().tween_callback(btn_rematch.grab_focus).set_delay(1.5)
 
 	var tween := create_tween()
-	tween.tween_property(self, "_receipt_progress", 1.0, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(self, "_receipt_progress", 1.0, 1.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _headline_for(losers: Array[Dictionary], player_count: int) -> String:
@@ -120,25 +104,18 @@ func _add_loser(seat: Dictionary, pos: Vector2, size_scale: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	if _receipt_progress < 1.0:
+	if _receipt:
+		if _receipt.progress != _receipt_progress:
+			_receipt.progress = _receipt_progress
+	elif _receipt_progress < 1.0:
 		queue_redraw()
 
 
 func _draw() -> void:
-	if not _loser_xs.is_empty():
+	if _loser_xs.is_empty():
+		Palette.draw_shock_lines(self, Vector2(1530, 400), 285.0, [-150.0, -138.0, -126.0, -54.0, -42.0, -30.0])
+	else:
 		_draw_shared_receipt()
-		return
-	# Unrolling receipt pooling at the loser's feet (leaving their silhouette clearly visible)
-	var h: float = 470.0 * _receipt_progress
-	if h <= 4.0:
-		return
-	var strip := Rect2(1260, 490, 190, h)
-	draw_rect(strip, Palette.PAPER, true)
-	draw_rect(strip, Palette.NAVY, false, 6.0)
-	var line_count: int = int(h / 34.0)
-	for i in range(line_count):
-		var y := strip.position.y + 24.0 + float(i) * 34.0
-		draw_line(Vector2(strip.position.x + 26.0, y), Vector2(strip.position.x + 164.0, y), Palette.NAVY, 4.0)
 
 
 ## One long bill sagging between the first and last tied player, unrolling left to right.

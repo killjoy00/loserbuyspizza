@@ -5,7 +5,9 @@ extends Control
 
 const CHARACTER_RIG_SCENE: PackedScene = preload("res://scenes/components/character_rig.tscn")
 
-var _loser_character_id: String = "gus"
+const LOSER_AT := Vector2(1390, 400)
+
+var _btn_next: Button
 
 
 func _ready() -> void:
@@ -16,41 +18,42 @@ func _ready() -> void:
 		ranked = SessionManager.get_ranked_seats()
 
 	var loser_seat: Dictionary = ranked[ranked.size() - 1]
-	_loser_character_id = str(loser_seat["character_id"])
 
 	# Left column: STANDINGS banner + full ranked table
-	var left := VBoxContainer.new()
-	left.position = Vector2(64, 52)
-	left.custom_minimum_size = Vector2(920, 960)
-	left.add_theme_constant_override("separation", 10)
-	add_child(left)
+	var banner := ColorRect.new()
+	banner.color = Palette.NAVY
+	banner.position = Vector2(56, 40)
+	banner.size = Vector2(980, 150)
+	add_child(banner)
+	var heading := Palette.make_headline("STANDINGS" if not SessionManager.is_single_minigame_mode else "ROUND RESULT", 124, Palette.PAPER)
+	heading.position = Vector2(30, 0)
+	banner.add_child(heading)
 
-	var banner := PanelContainer.new()
-	banner.custom_minimum_size = Vector2(920, 108)
-	banner.add_theme_stylebox_override("panel", Palette.make_flat_box(Palette.NAVY, Palette.NAVY, 0, 6, 24, 12))
-	left.add_child(banner)
+	var round_lbl := Label.new()
+	if SessionManager.current_round_number > SessionManager.rounds_per_match:
+		round_lbl.text = "TIEBREAKER"
+	elif not SessionManager.is_single_minigame_mode:
+		round_lbl.text = "ROUND %d/%d" % [SessionManager.current_round_number, SessionManager.rounds_per_match]
+	round_lbl.size = Vector2(950, 150)
+	round_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	round_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	Palette.style_label(round_lbl, 56, Palette.MUSTARD)
+	banner.add_child(round_lbl)
 
-	var banner_lbl := Label.new()
-	banner_lbl.text = "STANDINGS · ROUND %d/%d" % [SessionManager.current_round_number, SessionManager.rounds_per_match]
-	if SessionManager.is_single_minigame_mode:
-		banner_lbl.text = "ROUND RESULT"
-	elif SessionManager.current_round_number > SessionManager.rounds_per_match:
-		banner_lbl.text = "STANDINGS · TIEBREAKER"
-	banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	Palette.style_label(banner_lbl, 68, Palette.PAPER)
-	banner.add_child(banner_lbl)
-
-	for i in range(ranked.size()):
-		var s: Dictionary = ranked[i]
-		var is_last: bool = (i == ranked.size() - 1)
-		left.add_child(_build_rank_row(i + 1, s, is_last))
-
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.add_child(spacer)
+	var table := VBoxContainer.new()
+	table.position = Vector2(56, 190)
+	table.add_theme_constant_override("separation", 0)
+	add_child(table)
+	var losers: Array = SessionManager.get_tied_last_place_seats() if SessionManager.is_single_minigame_mode else []
+	for s in ranked:
+		var better: int = ranked.filter(func(o: Dictionary) -> bool: return int(o["total_score"]) > int(s["total_score"])).size()
+		table.add_child(_build_rank_row(better + 1, s, s == loser_seat or losers.has(int(s["seat_index"]))))
 
 	var match_done := SessionManager.is_match_over()
 	var btn_next := Button.new()
+	_btn_next = btn_next
+	btn_next.position = Vector2(56, 948)
+	btn_next.custom_minimum_size = Vector2(980, 0)
 	if match_done:
 		btn_next.text = "SETTLE THE BILL"
 	elif SessionManager.tiebreaker_active:
@@ -67,7 +70,7 @@ func _ready() -> void:
 			SessionManager.prepare_next_match_round()
 			SceneRouter.go_to("gameplay", "peel")
 	)
-	left.add_child(btn_next)
+	add_child(btn_next)
 	btn_next.disabled = true # 1.5 s read before a masher can skip it
 	create_tween().tween_callback(func() -> void:
 		btn_next.disabled = false
@@ -75,30 +78,45 @@ func _ready() -> void:
 	).set_delay(1.5)
 
 	# Right side: Loser reacting on the cracked slice + stamp
+	add_child(Receipt.new(PackedVector2Array([
+		LOSER_AT + Vector2(150, 40), Vector2(1610, 230), Vector2(1750, 180), Vector2(1810, 330),
+		Vector2(1700, 480), Vector2(1660, 620), Vector2(1780, 740), Vector2(1700, 850),
+	]), 104.0))
 	var rig := CHARACTER_RIG_SCENE.instantiate() as CharacterRig
 	add_child(rig)
-	rig.position = Vector2(1420, 465)
-	rig.configure(_loser_character_id, int(loser_seat["seat_index"]), false, 2.0)
+	rig.position = LOSER_AT
+	rig.configure(str(loser_seat["character_id"]), int(loser_seat["seat_index"]), false, 2.7)
 	rig.set_pose("loss")
 
 	var stamp := Label.new()
 	stamp.text = SessionManager.get_last_place_stamp_text()
-	stamp.position = Vector2(1170, 815)
-	stamp.custom_minimum_size = Vector2(520, 110)
+	stamp.position = Vector2(1130, 910)
+	stamp.custom_minimum_size = Vector2(560, 0)
 	stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	Palette.style_label(stamp, 76, Palette.RED)
-	stamp.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.PAPER, Palette.RED, 6, 10, 20, 8))
+	Palette.style_label(stamp, 96, Palette.RED)
+	stamp.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.PAPER, Palette.RED, 8, 14, 24, 2))
 	stamp.rotation_degrees = -4.0
 	add_child(stamp)
+
+
+## The match can be paused or left from here too.
+func _unhandled_input(event: InputEvent) -> void:
+	var menu := PauseMenu.open_for(event, self)
+	if menu:
+		menu.tree_exited.connect(func() -> void:
+			if is_inside_tree() and not _btn_next.disabled:
+				_btn_next.grab_focus()
+		)
 
 
 func _build_rank_row(rank_num: int, seat: Dictionary, is_last: bool) -> PanelContainer:
 	var cdata := Palette.get_character(str(seat["character_id"]))
 	var row_panel := PanelContainer.new()
-	row_panel.custom_minimum_size = Vector2(920, 74)
-	var bg := Palette.RED if is_last else Palette.PAPER
+	row_panel.custom_minimum_size = Vector2(980, 90)
 	var fg := Palette.PAPER if is_last else Palette.NAVY
-	row_panel.add_theme_stylebox_override("panel", Palette.make_flat_box(bg, Palette.NAVY, 3, 4, 22, 8))
+	var box := Palette.make_flat_box(Palette.RED if is_last else Palette.PAPER, Palette.NAVY, 0, 0, 34, 0)
+	box.border_width_bottom = 4
+	row_panel.add_theme_stylebox_override("panel", box)
 
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 24)
@@ -106,27 +124,27 @@ func _build_rank_row(rank_num: int, seat: Dictionary, is_last: bool) -> PanelCon
 
 	var rank_lbl := Label.new()
 	rank_lbl.text = str(rank_num)
-	rank_lbl.custom_minimum_size = Vector2(56, 0)
-	Palette.style_label(rank_lbl, 46, fg)
+	rank_lbl.custom_minimum_size = Vector2(70, 0)
+	Palette.style_label(rank_lbl, 62, fg)
 	h.add_child(rank_lbl)
 
 	var name_lbl := Label.new()
 	name_lbl.text = "%s  (P%d)" % [cdata.display_name.to_upper(), int(seat["seat_index"]) + 1]
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	Palette.style_label(name_lbl, 46, fg)
+	Palette.style_label(name_lbl, 62, fg)
 	h.add_child(name_lbl)
 
 	var delta_val: int = int(seat["last_round_delta"])
 	var delta_lbl := Label.new()
 	delta_lbl.text = "+%d" % delta_val if delta_val > 0 else ""
-	Palette.style_label(delta_lbl, 34, Palette.MUSTARD if is_last else Palette.DARK_TEAL)
+	Palette.style_label(delta_lbl, 44, Palette.PAPER if is_last else Palette.DARK_TEAL)
 	h.add_child(delta_lbl)
 
 	var total_lbl := Label.new()
 	total_lbl.text = str(int(seat["total_score"]))
 	total_lbl.custom_minimum_size = Vector2(110, 0)
 	total_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	Palette.style_label(total_lbl, 52, fg)
+	Palette.style_label(total_lbl, 68, fg)
 	h.add_child(total_lbl)
 
 	return row_panel
@@ -134,23 +152,24 @@ func _build_rank_row(rank_num: int, seat: Dictionary, is_last: bool) -> PanelCon
 
 func _draw() -> void:
 	# Cracked pizza slice beneath the last-place character
-	var left_slice := PackedVector2Array([
-		Vector2(1150, 620), Vector2(1410, 560), Vector2(1400, 635), Vector2(1425, 680), Vector2(1385, 760)
+	var left_half := PackedVector2Array([
+		Vector2(1090, 640), Vector2(1380, 540), Vector2(1362, 610), Vector2(1400, 660), Vector2(1368, 730), Vector2(1385, 830)
 	])
-	var right_slice := PackedVector2Array([
-		Vector2(1430, 565), Vector2(1690, 625), Vector2(1460, 765), Vector2(1445, 680), Vector2(1422, 635)
+	var right_half := PackedVector2Array([
+		Vector2(1420, 545), Vector2(1700, 650), Vector2(1430, 830), Vector2(1410, 735), Vector2(1444, 662), Vector2(1404, 612)
 	])
-	draw_colored_polygon(left_slice, Palette.MUSTARD.lerp(Palette.PAPER, 0.55))
-	draw_colored_polygon(right_slice, Palette.MUSTARD.lerp(Palette.PAPER, 0.55))
-	left_slice.append(left_slice[0])
-	right_slice.append(right_slice[0])
-	draw_polyline(left_slice, Palette.NAVY, 6.0, true)
-	draw_polyline(right_slice, Palette.NAVY, 6.0, true)
-
-	# Paper receipt curling off to the right
-	var receipt := Rect2(1615, 220, 145, 420)
-	draw_rect(receipt, Palette.PAPER, true)
-	draw_rect(receipt, Palette.NAVY, false, 5.0)
-	for i in range(10):
-		var y: float = receipt.position.y + 32.0 + float(i) * 36.0
-		draw_line(Vector2(receipt.position.x + 22.0, y), Vector2(receipt.position.x + 122.0, y), Palette.NAVY, 4.0)
+	for half: PackedVector2Array in [left_half, right_half]:
+		var side := half.duplicate()
+		for i in side.size():
+			side[i] += Vector2(0, 38)
+		for layer: Array in [[side, Palette.MUSTARD], [half, Palette.MUSTARD.lerp(Palette.PAPER, 0.55)]]:
+			var pts: PackedVector2Array = layer[0]
+			draw_colored_polygon(pts, layer[1])
+			pts.append(pts[0])
+			draw_polyline(pts, Palette.NAVY, 6.0, true)
+	for spot: Vector2 in [Vector2(1235, 655), Vector2(1545, 672)]:
+		draw_set_transform(spot, 0.0, Vector2(1.0, 0.6))
+		draw_circle(Vector2.ZERO, 48.0, Palette.NAVY)
+		draw_circle(Vector2.ZERO, 43.0, Palette.RED)
+	draw_set_transform(Vector2.ZERO)
+	Palette.draw_shock_lines(self, LOSER_AT, 235.0, [-150.0, -135.0, -120.0, -60.0])
