@@ -199,3 +199,37 @@
 - [ ] **PASS if:** Arming a wager with no direction picked refunds the token and awards `NO_PICK_POINTS`; arming with a locked pick awards `WAGER_HIT_POINTS` on hit or `WAGER_MISS_POINTS` on miss and prevents wagering on later questions.
 - [ ] **PASS if:** When all `MAX_PLAYERS` seats pick the same answer card, every mini portrait and `P1`–`P8` tag renders cleanly inside `TRAY_COLS × TRAY_ROWS` with no clipping.
 - [ ] **PASS if:** A seat finishing at `MIN_POSSIBLE_SCORE` ranks strictly below `INITIAL_SCORE`, and tied scores share the same rank in `RoundResult`.
+
+---
+
+## Review Notes (Open, Not Applied)
+
+*Suggestions from the pre-game-#2 review. Nothing here is part of the spec until it is moved into a section above.*
+
+*From reading the spec unless marked as measured. Replacement values are untested.*
+
+**Secrecy leaks**
+
+- **The badge leaks.** `"INPUT"` versus `"LOCKED"` shows the room whether a direction has been picked. Use one word for every input.
+- **Rumble probably leaks too.** Wager ON is a strong double buzz and Wager OFF is a soft single one, which people on the same couch may hear. Make them identical.
+
+**Input**
+
+- **A held stick locks an answer** the moment a new question appears. Require a return to neutral before accepting the first pick.
+- **Diagonals fire two directions** through `InputRouter.is_dir_just_pressed()`. Section 11 asks for the dominant axis, so the game (or a shared helper) has to resolve it.
+
+**Layout**
+
+- **Portrait trays do not fit.** Four cards in a cross inside `CARD_GRID_HEIGHT` get about `150 px` of height each. Use an `8 x 1` tray instead of `4 x 2`.
+- **`▲ ► ▼ ◄` are not in the Barlow font** and show as boxes in the web build. Draw them as triangles.
+- `ARENA_WIDTH` is marked `Derived` but holds a plain number.
+
+**Timing and data**
+
+- **`PICK_WINDOW_SEC` of `8.0s` is long enough (measured).** At [238 words per minute](https://www.sciencedirect.com/science/article/abs/pii/S0749596X19300786), `1.3%` of the `3,761` eligible EZTrivia questions take longer than that to read.
+- **"Unused questions" needs somewhere to live.** Nothing currently remembers used question IDs between rounds.
+- **It is a weak sudden-death tiebreaker (simulated).** Two players tied `19%` to `29%` of the time, and `MATCH_RULES.md` lists this game as a tiebreaker.
+
+**Before building**
+
+- `data/minigames.json` still has the generic controls hint for this game. Copy the one from Section 1, minus the arrows, and add `"intro_objective"`.

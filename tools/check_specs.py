@@ -100,7 +100,8 @@ def parse_tuning_numbers(sec9: str) -> tuple[dict[str, float], dict[str, str], l
 
 def check_spec(path: Path) -> list[str]:
     errors: list[str] = []
-    text = path.read_text(encoding="utf-8")
+    # Review Notes are open suggestions, not spec: they may quote numbers and are not audited.
+    text = path.read_text(encoding="utf-8").split("\n## Review Notes", 1)[0]
 
     for heading in REQUIRED_SECTIONS:
         if heading not in text:
