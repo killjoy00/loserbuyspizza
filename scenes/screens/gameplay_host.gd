@@ -147,10 +147,12 @@ func _process(delta: float) -> void:
 		_update_stopwatch(_minigame.time_remaining)
 
 
+## Developer keys: F9 settles the round, Escape abandons it. Exported release builds ignore both.
 func _unhandled_key_input(event: InputEvent) -> void:
+	if not OS.is_debug_build():
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_F9 and _minigame and not _finishing:
-			# Dev shortcut to settle the current round immediately during testing
 			_minigame.finish_with_current_scores()
 		elif event.keycode == KEY_ESCAPE:
 			SceneRouter.go_to("title", "peel")
