@@ -12,7 +12,7 @@ This project is structured to scale cleanly across **all 104 minigames** in [Par
 
 2. **One Base Contract (`scripts/core/minigame_base.gd`)**
    - Every minigame extends `MinigameBase`.
-   - `GameplayHost` (`scenes/screens/gameplay_host.tscn`) owns the shared chrome: intro red ribbon, top-center stopwatch, bottom P1–P8 seat plates in fixed seat order, pause/abort, and bot injection.
+   - `GameplayHost` (`scenes/screens/gameplay_host.tscn`) owns the shared chrome: intro red ribbon, top-center stopwatch, bottom P1–P8 seat plates in fixed seat order, the pause menu (`scenes/components/pause_menu.gd`), and bot injection.
    - Minigames never build their own HUD or transition logic; they emit `score_changed` / `round_finished` and return a standardized `RoundResult`.
    - Gameplay runs on the physics tick. Draw gameplay randomness from `rng` and cosmetic randomness from `fx_rng`, so an all-bot round replays from the `round_seed` that `GameplayHost` prints.
    - Rank by more than the plate score (survival time, secondary tiebreaks) with `finish_with_sort_keys()`.

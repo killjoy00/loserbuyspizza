@@ -147,15 +147,22 @@ func _process(delta: float) -> void:
 		_update_stopwatch(_minigame.time_remaining)
 
 
-## Developer keys: F9 settles the round, Escape abandons it. Exported release builds ignore both.
-func _unhandled_key_input(event: InputEvent) -> void:
-	if not OS.is_debug_build():
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo() or _finishing:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_F9 and _minigame and not _finishing:
-			_minigame.finish_with_current_scores()
-		elif event.keycode == KEY_ESCAPE:
-			SceneRouter.go_to("title", "peel")
+	if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START:
+		var seat: int = InputRouter.get_seat_for_device(event.device)
+		if seat != -1:
+			_pause(seat)
+	elif event is InputEventKey and event.keycode == KEY_ESCAPE:
+		_pause(PauseMenu.KEYBOARD)
+	elif event is InputEventKey and event.keycode == KEY_F9 and OS.is_debug_build() and _minigame:
+		_minigame.finish_with_current_scores() # developer key: settle the round now
+
+
+func _pause(owner_seat: int) -> void:
+	if not SceneRouter.is_busy(): # pausing mid-transition would freeze it over the screen
+		add_child(PauseMenu.new(owner_seat))
 
 
 func _peel_intro_and_start() -> void:
