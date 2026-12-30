@@ -1,0 +1,38 @@
+name: Validate Specs & Catalog
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate game specs & arena fit
+        run: python3 tools/check_specs.py
+      - name: Validate catalog JSON & res:// links
+        run: |
+          python3 - <<'EOF'
+          import json, re
+          from pathlib import Path
+
+          root = Path(".")
+          chars = json.loads((root / "data/characters.json").read_text())["characters"]
+          assert len(chars) == 12, f"Expected 12 characters, got {len(chars)}"
+          games = json.loads((root / "data/minigames.json").read_text())["minigames"]
+          assert len(games) == 104, f"Expected 104 games, got {len(games)}"
+          assert len({g["slug"] for g in games}) == len(games), "Duplicate slug"
+
+          files = [root / "project.godot"] + list(root.rglob("*.tscn")) + list(root.rglob("*.gd"))
+          for f in files:
+              txt = f.read_text()
+              for m in re.finditer(r"res://([A-Za-z0-9_./-]+)", txt):
+                  assert (root / m.group(1)).exists(), f"Missing res:// target in {f}: {m.group(0)}"
+          print(f"OK: {len(files)} Godot files, {len(chars)} characters, {len(games)} games.")
+          EOF
