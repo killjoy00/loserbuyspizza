@@ -1,11 +1,11 @@
 # Architecture — Loser Buys Pizza (Godot 4)
 
-This project is structured to scale cleanly across **all 93 minigames** in [Party-Game-List.html](../design/Party-Game-List.html) while enforcing every visual and couch-playtest constraint from [Loser-Buys-Pizza-Design.md](../design/Loser-Buys-Pizza-Design.md).
+This project is structured to scale cleanly across **all 104 minigames** in [Party-Game-List.html](../design/Party-Game-List.html) while enforcing every visual and couch-playtest constraint from [Loser-Buys-Pizza-Design.md](../design/Loser-Buys-Pizza-Design.md).
 
-## Design Principles for a 93-Game Codebase
+## Design Principles for a 104-Game Codebase
 
 1. **Data-driven catalog (`data/minigames.json`)**
-   - All 93 games live in one structured registry generated from `docs/design/Party-Game-List.html` via `tools/sync_catalog.py`.
+   - All 104 games live in one structured registry generated from `docs/design/Party-Game-List.html` via `tools/sync_catalog.py`.
    - Each game records its catalog index (`1..96`, keeping the 3 merged pairs), slug, display title, supported player counts, duration, format, genre, rule text, scene path, and implementation `status` (`planned`, `prototype`, `playable`).
    - Adding a minigame never requires editing core match/menu logic—scaffold it with `tools/new_minigame.py <idx>` and implement its scene.
 
@@ -15,7 +15,7 @@ This project is structured to scale cleanly across **all 93 minigames** in [Part
    - Minigames never build their own HUD or transition logic; they emit `score_changed` / `round_finished` and return a standardized `RoundResult`.
 
 3. **Shared Gameplay Primitives (`scripts/shared/`)**
-   - Across 93 games, mechanics cluster around a handful of shared systems (top-down/isometric movement + knockback, arena framing, bot input stubs, projectiles, hazards).
+   - Across 104 games, mechanics cluster around a handful of shared systems (top-down/isometric movement + knockback, arena framing, bot input stubs, projectiles, hazards).
    - Keep reusable components under `scripts/shared/` so individual minigame scripts stay small (~100–300 lines focused purely on that round's unique twist).
 
 4. **One Cast, Every Screen (`scenes/components/character_rig.tscn`)**
@@ -34,7 +34,7 @@ assets/
   shaders/        screen_print.gdshader (halftone + subtle paper grain)
 data/
   characters.json All 12 cast definitions from the visual design guide
-  minigames.json  Registry of all 93 minigames (generated from Party-Game-List.html)
+  minigames.json  Registry of all 104 minigames (generated from Party-Game-List.html)
 docs/
   architecture/   ARCHITECTURE.md & MATCH_RULES.md
   design/         Visual design guide, 7 reference PNGs, HTML catalog (.gdignore hides docs/ from Godot)
@@ -49,7 +49,7 @@ scenes/
 scripts/
   autoload/       Palette, InputRouter, MinigameRegistry, SessionManager, SceneRouter
   core/           MinigameBase, MinigameMeta, RoundResult, CharacterData
-  shared/         Reusable arena, movement, and bot components shared across the 93 games
+  shared/         Reusable arena, movement, and bot components shared across the 104 games
 tools/
   sync_catalog.py Syncs data/minigames.json from docs/design/Party-Game-List.html
   new_minigame.py Scaffolds minigames/NNN_slug/ for any catalog ID and updates status
@@ -60,7 +60,7 @@ tools/
 ```text
 Title ──► Join (8-slice pizza) ──► Player Select (12-cast grid) ──► GameplayHost (minigame)
   │                                                                        │
-  ├─► Minigame Picker (browse/filter all 93 games)                         ▼
+  ├─► Minigame Picker (browse/filter all 104 games)                         ▼
   └─► Settings (rounds, bots, controller check)                      Standings (cracked slice)
                                                                            │
                                                    more rounds ────────────┘

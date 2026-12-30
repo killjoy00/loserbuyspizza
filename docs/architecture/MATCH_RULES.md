@@ -1,15 +1,15 @@
 # Match Rules & Scoring — Loser Buys Pizza
 
-This document defines the session-level rules that connect all 93 minigames into one cohesive couch match.
+This document defines the session-level rules that connect all 104 minigames into one cohesive couch match.
 
 ## Session Structure
 
 - **Player count:** 2–8 local seats (`P1`–`P8`), with optional Bot fill for solo/small-group testing.
 - **Default match length:** Configurable in Settings (`3`, `5`, `7`, or `10` rounds; default `5`).
 - **Round selection:**
-  - `PLAY` automatically filters the 93-game catalog to rounds valid for the current player count (`sizes` contains `player_count`) and currently playable (`status != "planned"`, unless **Include Stubs** is enabled in Settings for prototyping).
+  - `PLAY` automatically filters the 104-game catalog to rounds valid for the current player count (`sizes` contains `player_count`) and currently playable (`status != "planned"`, unless **Include Stubs** is enabled in Settings for prototyping).
   - Avoids repeating a game or back-to-back genre within the same session until the eligible pool is exhausted.
-  - `MINIGAMES` opens the direct round picker to launch any of the 93 rounds immediately (single-round play or quick rematch).
+  - `MINIGAMES` opens the direct round picker to launch any of the 104 rounds immediately (single-round play or quick rematch).
 
 ## Scoring Conversion (Normalized Across 2–8 Players)
 
