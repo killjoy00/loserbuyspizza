@@ -21,7 +21,7 @@
 | Intro Objective | `Pick secretly with your stick. One optional wager.` |
 | Controls Hint | `STICK/D-PAD: Secret Pick   A: Wager ON   B: Wager OFF` |
 
-*Tiebreaker note:* Simulated head-to-head tie rates are elevated for a sudden-death tiebreaker; recommend removing *Lock It In!* from the sudden-death tiebreaker examples in `docs/architecture/MATCH_RULES.md` (deferred for approval as a shared-doc edit).
+*Tiebreaker note:* Simulated head-to-head tie rates are elevated for sudden death, so *Lock It In!* is excluded from the sudden-death tiebreaker examples in `docs/architecture/MATCH_RULES.md`.
 
 ---
 

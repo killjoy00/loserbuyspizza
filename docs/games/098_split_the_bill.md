@@ -21,7 +21,7 @@
 | Intro Objective | `Pick Pay or Dodge. Bounce the check and Dodgers lose.` |
 | Controls Hint | `A: Pay   B: Dodge` |
 
-*Naming note:* Settings currently uses `"SPLIT BILL"` as the non-sudden-death finale tiebreaker label (`scenes/screens/settings_screen.gd`). Recommend renaming that Settings option to **`SHARE THE BILL`** (a shared-code change deferred for approval) so it is never confused with this minigame.
+*Naming note:* The non-sudden-death finale tiebreaker option in Settings (`scenes/screens/settings_screen.gd`) is named **`SHARE THE BILL`** so it is never confused with this minigame.
 
 ---
 

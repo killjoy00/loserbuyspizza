@@ -1,7 +1,7 @@
 extends Control
 ## Plate 06: Finale screen.
 ## Uses the actual last-place character in the headline and illustration.
-## Players still tied for last (SPLIT BILL setting, or a single minigame) share the receipt.
+## Players still tied for last (SHARE THE BILL setting, or a single minigame) share the receipt.
 ## REMATCH preserves all seats and character picks intact.
 
 const CHARACTER_RIG_SCENE: PackedScene = preload("res://scenes/components/character_rig.tscn")

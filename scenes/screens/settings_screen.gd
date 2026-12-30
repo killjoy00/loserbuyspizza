@@ -82,4 +82,4 @@ func _process(_delta: float) -> void:
 func _refresh_labels() -> void:
 	_rounds_btn.text = "ROUNDS PER MATCH:  %d" % SessionManager.rounds_per_match
 	_stubs_btn.text = "INCLUDE PLANNED STUBS IN PLAY:  %s" % ("ON" if SessionManager.include_stubs else "OFF")
-	_tie_btn.text = "FINALE LAST-PLACE TIEBREAKER:  %s" % ("SUDDEN DEATH" if SessionManager.sudden_death_tiebreaker else "SPLIT BILL")
+	_tie_btn.text = "FINALE LAST-PLACE TIEBREAKER:  %s" % ("SUDDEN DEATH" if SessionManager.sudden_death_tiebreaker else "SHARE THE BILL")
