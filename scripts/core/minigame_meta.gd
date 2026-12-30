@@ -1,6 +1,6 @@
 class_name MinigameMeta
 extends RefCounted
-## Metadata record for one of the 93 catalog minigames.
+## Metadata record for one catalog minigame.
 
 var catalog_idx: int = 0
 var aliases: Array[int] = []

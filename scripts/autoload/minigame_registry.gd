@@ -1,12 +1,12 @@
 extends Node
-## Loads and queries all 93 minigames from data/minigames.json.
+## Loads and queries every catalog minigame from data/minigames.json.
 
 const MANIFEST_PATH: String = "res://data/minigames.json"
+const TIE_PRONE_GENRES: Array[String] = ["Trivia", "Bluff"] # equal answers would tie the tiebreaker again
 const STUB_SCENE_PATH: String = "res://minigames/_sandbox/stub_round.tscn"
 
 var _all: Array[MinigameMeta] = []
 var _by_idx: Dictionary = {}
-var _by_slug: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 
 
@@ -18,7 +18,6 @@ func _ready() -> void:
 func reload_catalog() -> void:
 	_all.clear()
 	_by_idx.clear()
-	_by_slug.clear()
 	if not FileAccess.file_exists(MANIFEST_PATH):
 		push_error("Missing minigames manifest at %s" % MANIFEST_PATH)
 		return
@@ -34,7 +33,6 @@ func reload_catalog() -> void:
 			_by_idx[meta.catalog_idx] = meta
 			for alias_idx in meta.aliases:
 				_by_idx[alias_idx] = meta
-			_by_slug[meta.slug] = meta
 
 
 func get_all() -> Array[MinigameMeta]:
@@ -45,20 +43,8 @@ func get_total_count() -> int:
 	return _all.size()
 
 
-func get_implemented_count() -> int:
-	var count: int = 0
-	for m in _all:
-		if m.status != "planned" and m.has_implemented_scene():
-			count += 1
-	return count
-
-
 func get_by_idx(idx: int) -> MinigameMeta:
 	return _by_idx.get(idx)
-
-
-func get_by_slug(slug: String) -> MinigameMeta:
-	return _by_slug.get(slug)
 
 
 func get_genres() -> Array[String]:
@@ -128,7 +114,7 @@ func pick_next_round(
 	if fast_tiebreaker_only:
 		var fast_pool: Array[MinigameMeta] = []
 		for m in pool:
-			if m.duration_sec <= 45 and (m.format == "Free-for-all" or m.format == "Duel"):
+			if m.duration_sec <= 45 and (m.format == "Free-for-all" or m.format == "Duel") and not TIE_PRONE_GENRES.has(m.genre):
 				fast_pool.append(m)
 		if not fast_pool.is_empty():
 			pool = fast_pool

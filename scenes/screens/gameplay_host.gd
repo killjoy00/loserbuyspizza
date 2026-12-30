@@ -4,7 +4,8 @@ extends Control
 ## clear upper-right corner, and fixed-order bottom P1-P8 seat plates.
 
 const SEAT_PLATE_SCENE: PackedScene = preload("res://scenes/components/seat_plate.tscn")
-const INTRO_DURATION: float = 2.6
+const INTRO_DURATION: float = 5.0 # long enough to read the goal and controls aloud
+const FIND_YOURSELF_BEAT: float = 0.7 # the ribbon hides part of the arena, so wait once it is gone
 const POST_ROUND_HOLD: float = 0.85
 
 var _minigame_mount: Node2D
@@ -12,10 +13,7 @@ var _minigame: MinigameBase
 var _hud_layer: CanvasLayer
 var _stopwatch_lbl: Label
 var _intro_ribbon: PanelContainer
-var _intro_title: Label
-var _intro_rule: Label
 var _plates_row: HBoxContainer
-var _pad_banner: Label
 var _plates_by_seat: Dictionary = {}
 
 var _intro_timer: float = INTRO_DURATION
@@ -54,22 +52,8 @@ func _build_hud() -> void:
 	# Upper-left red intro ribbon (peels away before the first live hazard)
 	_intro_ribbon = PanelContainer.new()
 	_intro_ribbon.position = Vector2(36, 22)
-	_intro_ribbon.custom_minimum_size = Vector2(720, 150)
-	_intro_ribbon.add_theme_stylebox_override("panel", Palette.make_flat_box(Palette.RED, Palette.NAVY, 5, 4, 24, 14))
+	_intro_ribbon.add_theme_stylebox_override("panel", Palette.make_flat_box(Palette.RED, Palette.NAVY, 5, 4, 24, 16))
 	_hud_layer.add_child(_intro_ribbon)
-
-	var intro_box := VBoxContainer.new()
-	intro_box.add_theme_constant_override("separation", 6)
-	_intro_ribbon.add_child(intro_box)
-
-	_intro_title = Label.new()
-	Palette.style_label(_intro_title, 54, Palette.PAPER)
-	intro_box.add_child(_intro_title)
-
-	_intro_rule = Label.new()
-	_intro_rule.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	Palette.style_label(_intro_rule, 24, Palette.PAPER)
-	intro_box.add_child(_intro_rule)
 
 	# Bottom bar: one plate per active seat, always in seat order
 	_plates_row = HBoxContainer.new()
@@ -79,23 +63,7 @@ func _build_hud() -> void:
 	_plates_row.add_theme_constant_override("separation", 14)
 	_hud_layer.add_child(_plates_row)
 
-
-	_pad_banner = Label.new()
-	_pad_banner.position = Vector2(1110, 26)
-	_pad_banner.visible = false
-	_pad_banner.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.RED, Palette.NAVY, 5, 4, 24, 8))
-	Palette.style_label(_pad_banner, 34, Palette.PAPER)
-	_hud_layer.add_child(_pad_banner)
-	InputRouter.seat_connection_changed.connect(_on_seat_connection_changed)
-	_on_seat_connection_changed(-1, true) # a pad may already be out when the round loads
-
-
-func _on_seat_connection_changed(_seat_index: int, _connected: bool) -> void:
-	var waiting: Array = InputRouter.get_waiting_seats()
-	waiting.sort()
-	_pad_banner.visible = not waiting.is_empty()
-	if _pad_banner.visible:
-		_pad_banner.text = "P%d LOST A PAD: PRESS A TO REJOIN" % (int(waiting[0]) + 1)
+	_hud_layer.add_child(PadBanner.new(Vector2(1110, 26)))
 
 
 func _mount_current_minigame() -> void:
@@ -122,9 +90,7 @@ func _mount_current_minigame() -> void:
 	_minigame.setup_round(meta, seats, round_seed)
 
 	var prefix := "TIEBREAKER · " if SessionManager.tiebreaker_active else ""
-	_intro_title.text = prefix + meta.title.to_upper()
-	var objective: String = meta.intro_objective if not meta.intro_objective.is_empty() else meta.rule
-	_intro_rule.text = "%s\n%s" % [objective, meta.controls_hint]
+	_intro_ribbon.add_child(HowToPlay.new(meta, prefix))
 	_update_stopwatch(float(meta.duration_sec))
 
 	for seat in seats:
@@ -148,7 +114,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _finishing or PauseMenu.open_for(event, self):
+	if _finishing or PauseMenu.open_for(event, self, SessionManager.current_minigame):
 		return
 	if event is InputEventKey and event.is_pressed() and event.keycode == KEY_F9 and OS.is_debug_build() and _minigame:
 		_minigame.finish_with_current_scores() # developer key: settle the round now
@@ -157,9 +123,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _peel_intro_and_start() -> void:
 	_in_intro = false
 	var tween := create_tween()
-	tween.tween_property(_intro_ribbon, "position:x", -820.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tween.tween_property(_intro_ribbon, "position:x", -900.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tween.tween_callback(_intro_ribbon.hide)
+	tween.tween_interval(FIND_YOURSELF_BEAT)
 	tween.tween_callback(func() -> void:
-		_intro_ribbon.visible = false
 		if _minigame:
 			_minigame.start_round()
 	)

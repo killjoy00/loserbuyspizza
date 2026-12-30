@@ -10,7 +10,6 @@ var raw_scores: Dictionary = {} # seat_index (int) -> float
 var match_points: Dictionary = {} # seat_index (int) -> int
 var seat_teams: Dictionary = {} # optional: seat_index (int) -> team_id (int)
 var coop_succeeded: bool = true
-var summary_note: String = ""
 
 
 static func from_raw_scores(

@@ -46,6 +46,8 @@ func _ready() -> void:
 	Palette.style_label(_header_ready_lbl, 80, Palette.PAPER)
 	add_child(_header_ready_lbl)
 
+	add_child(PadBanner.new(Vector2(800, 66), true))
+
 	# Two rows of six character cards
 	for i in range(all_chars.size()):
 		var card := _build_character_card(all_chars[i], i)
@@ -156,6 +158,8 @@ func _physics_process(_delta: float) -> void:
 			continue
 		var sidx: int = int(seat["seat_index"])
 		var cur: int = int(_cursor_by_seat.get(sidx, 0))
+		if InputRouter.is_just_pressed(sidx, "y"):
+			SessionManager.release_lost_seat()
 		if not bool(seat["ready"]):
 			var moved := false
 			if InputRouter.is_dir_just_pressed(sidx, "right"):

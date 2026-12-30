@@ -55,6 +55,7 @@ func _physics_process(_delta: float) -> void:
 			device_join_requested.emit(dev_id)
 		else:
 			_bind(_waiting_seats.keys().min(), dev_id) # banner asks this seat to press A
+		_prev_state[dev_id] = curr # the press that took a seat must not also act for it
 
 
 func get_all_active_device_ids() -> Array[int]:
@@ -119,17 +120,6 @@ func get_seat_for_device(device_id: int) -> int:
 
 func get_device_for_seat(seat_index: int) -> int:
 	return int(_seat_to_device.get(seat_index, -999))
-
-
-func get_device_label(device_id: int) -> String:
-	if device_id == DEVICE_KB_1:
-		return "KB1 (WASD)"
-	if device_id == DEVICE_KB_2:
-		return "KB2 (ARROWS)"
-	if device_id >= 0:
-		var joy_name := Input.get_joy_name(device_id)
-		return "PAD %d (%s)" % [device_id + 1, joy_name.left(14)]
-	return "UNASSIGNED"
 
 
 func get_move_vector(seat_index: int) -> Vector2:

@@ -2,7 +2,7 @@ class_name PizzaWheel
 extends Control
 ## Top-down 8-slice pizza widget used on the Join screen (Plate 02).
 ## Empty slices show dashed outlines and "PRESS A".
-## Joined slices show the player's character, a pale tint, a full-strength crust and READY / NOT READY.
+## Joined slices show the player's character, a pale tint, a full-strength crust and READY / NOT READY / LOST PAD.
 
 const CHARACTER_RIG_SCENE: PackedScene = preload("res://scenes/components/character_rig.tscn")
 
@@ -37,6 +37,8 @@ func _refresh_rig(seat: Dictionary) -> void:
 	if rig.character_id != str(seat["character_id"]) or rig.seat_index != idx:
 		rig.configure(str(seat["character_id"]), idx, false, 0.95)
 	var pose: String = "win" if bool(seat["ready"]) else "idle"
+	if InputRouter.get_waiting_seats().has(idx):
+		pose = "loss"
 	if rig.pose != pose:
 		rig.set_pose(pose)
 
@@ -69,7 +71,11 @@ func _draw() -> void:
 			draw_arc(center, inner_r, a0, a1, 18, Palette.NAVY, 4.0, true)
 			var ready_flag: bool = bool(seat["ready"])
 			_draw_centered(font, "P%d%s" % [idx + 1, " BOT" if bool(seat["is_bot"]) else ""], mid + Vector2(0, 62), 44, Palette.NAVY)
-			_draw_centered(font, "READY" if ready_flag else "NOT READY", mid + Vector2(0, 98), 32, Palette.DARK_TEAL if ready_flag else Palette.RED)
+			var status: String = "READY" if ready_flag else "NOT READY"
+			if InputRouter.get_waiting_seats().has(idx):
+				ready_flag = false
+				status = "LOST PAD"
+			_draw_centered(font, status, mid + Vector2(0, 98), 32, Palette.DARK_TEAL if ready_flag else Palette.RED)
 		else:
 			_draw_ring_wedge(center, inner_r, outer_r, a0, a1, Palette.PAPER.lerp(Palette.MUSTARD, 0.18))
 			for dash in 9:

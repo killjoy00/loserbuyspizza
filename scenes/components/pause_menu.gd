@@ -6,10 +6,11 @@ extends CanvasLayer
 const KEYBOARD: int = -1
 
 var _owner_seat: int = KEYBOARD
+var _game: MinigameMeta # its controls are repeated here; null between rounds
 
 
 ## Opens over `screen` when a joined pad presses START or a keyboard presses Escape.
-static func open_for(event: InputEvent, screen: Node) -> PauseMenu:
+static func open_for(event: InputEvent, screen: Node, game: MinigameMeta = null) -> PauseMenu:
 	if not event.is_pressed() or event.is_echo() or SceneRouter.is_busy(): # never freeze a transition
 		return null
 	var seat: int = KEYBOARD
@@ -19,13 +20,14 @@ static func open_for(event: InputEvent, screen: Node) -> PauseMenu:
 			return null
 	elif not (event is InputEventKey and event.keycode == KEY_ESCAPE):
 		return null
-	var menu := PauseMenu.new(seat)
+	var menu := PauseMenu.new(seat, game)
 	screen.add_child(menu)
 	return menu
 
 
-func _init(owner_seat: int = KEYBOARD) -> void:
+func _init(owner_seat: int = KEYBOARD, game: MinigameMeta = null) -> void:
 	_owner_seat = owner_seat
+	_game = game
 	layer = 20 # above the HUD (10), below the paper grain (40)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -51,6 +53,8 @@ func _ready() -> void:
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	Palette.style_label(heading, 96, Palette.PAPER)
 	box.add_child(heading)
+	if _game:
+		box.add_child(HowToPlay.new(_game))
 
 	var btn_resume := _add_button(box, "RESUME", close)
 	_add_button(box, "QUIT TO TITLE", _quit_to_title)
