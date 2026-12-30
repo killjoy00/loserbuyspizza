@@ -34,6 +34,8 @@ func _ready() -> void:
 	banner_lbl.text = "STANDINGS · ROUND %d/%d" % [SessionManager.current_round_number, SessionManager.rounds_per_match]
 	if SessionManager.is_single_minigame_mode:
 		banner_lbl.text = "ROUND RESULT"
+	elif SessionManager.current_round_number > SessionManager.rounds_per_match:
+		banner_lbl.text = "STANDINGS · TIEBREAKER"
 	banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	Palette.style_label(banner_lbl, 68, Palette.PAPER)
 	banner.add_child(banner_lbl)

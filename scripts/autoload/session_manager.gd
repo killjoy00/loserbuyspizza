@@ -294,7 +294,9 @@ func get_tied_last_place_seats() -> Array[int]:
 	for s in ranked:
 		if int(s["total_score"]) == lowest:
 			tied.append(int(s["seat_index"]))
-	return tied if tied.size() > 1 else []
+	if tied.size() < 2:
+		tied.clear()
+	return tied
 
 
 func is_match_over() -> bool:
