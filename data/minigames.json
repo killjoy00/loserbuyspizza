@@ -1904,9 +1904,10 @@
       "priority_order": 7,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK/D-PAD: Secret Pick   A: Wager ON   B: Wager OFF",
       "scene_path": "res://minigames/062_lock_it_in/lock_it_in.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Pick secretly with your stick. One optional wager."
     },
     {
       "catalog_idx": 63,
@@ -2932,9 +2933,10 @@
       "priority_order": 3,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "A: Pay   B: Dodge",
       "scene_path": "res://minigames/098_split_the_bill/split_the_bill.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Pick Pay or Dodge. Bounce the check and Dodgers lose."
     },
     {
       "catalog_idx": 99,

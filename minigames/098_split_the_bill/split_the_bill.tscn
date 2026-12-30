@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://minigames/098_split_the_bill/split_the_bill.gd" id="1_script"]
+
+[node name="SplitTheBill" type="Node2D"]
+script = ExtResource("1_script")
