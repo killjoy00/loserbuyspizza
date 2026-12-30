@@ -1,9 +1,22 @@
 class_name ArenaController
 extends RefCounted
-## Shared arena layout helpers so minigames stay framed for 10-foot TV readability.
+## Shared arena layout helpers and canonical non-overlapping z_index bands
+## (see docs/games/_SHARED_RULES.md).
 
 const HUD_TOP_MARGIN: float = 110.0
 const HUD_BOTTOM_MARGIN: float = 150.0
+
+const Z_FLOOR: int = 0
+const Z_FALLEN: int = 10
+const Z_CHARACTER_MIN: int = 100
+const Z_CHARACTER_MAX: int = 299
+const Z_FOREGROUND: int = 300
+const Z_AIRBORNE: int = 400
+const Z_EFFECTS: int = 500
+
+
+static func character_z(world_y: float) -> int:
+	return clampi(Z_CHARACTER_MIN + int(world_y * 0.18), Z_CHARACTER_MIN, Z_CHARACTER_MAX)
 
 
 static func playable_rect(viewport_size: Vector2, side_margin: float = 96.0) -> Rect2:

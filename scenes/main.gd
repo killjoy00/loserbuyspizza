@@ -22,16 +22,24 @@ func _ready() -> void:
 	_screen_container.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_screen_container)
 
+	var grain_layer := CanvasLayer.new()
+	grain_layer.layer = 40
+	add_child(grain_layer)
+
 	var grain := ColorRect.new()
 	grain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	grain.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var mat := ShaderMaterial.new()
 	mat.shader = GRAIN_SHADER
 	grain.material = mat
-	add_child(grain)
+	grain_layer.add_child(grain)
+
+	var transition_layer := CanvasLayer.new()
+	transition_layer.layer = 50
+	add_child(transition_layer)
 
 	_transition = TRANSITION_SCENE.instantiate() as ScreenTransition
-	add_child(_transition)
+	transition_layer.add_child(_transition)
 
 	SceneRouter.register_host(self)
 	_load_screen_immediate("res://scenes/screens/title_screen.tscn")

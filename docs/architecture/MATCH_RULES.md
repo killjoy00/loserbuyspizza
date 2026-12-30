@@ -13,16 +13,16 @@ This document defines the session-level rules that connect all 93 minigames into
 
 ## Scoring Conversion (Normalized Across 2–8 Players)
 
-Every minigame emits raw per-seat scores (or team scores / survivor ranks) through `RoundResult`. `SessionManager` converts round standings into **match points** using a consistent scale so every round matters equally regardless of whether a minigame counts 1 point or 500 points:
+Every minigame declares an explicit `Scoring` mode (passed to `RoundResult`, never inferred from gameplay `Format`—for example, a rotating `One vs. the rest` chase like *Getaway!* uses `Individual` scoring). `SessionManager` converts round standings into **match points** using a consistent scale so every round matters equally:
 
-| Format | Match Points Awarded |
+| Scoring Mode | Match Points Awarded |
 |---|---|
-| **Free-for-all** (N players) | Rank `r` (1 = first, N = last) earns `N - r + 1` points (e.g., in 4p: `4, 3, 2, 1`; in 8p: `8, 7, ..., 1`). Ties share the higher rank's points. |
-| **Duel** (2 players) | Winner: `3` pts, Loser: `1` pt. Tie: `2` pts each. |
-| **Teams** (2v2, 3v3, 4v4) | Every member of the winning team earns `3` pts; losing team earns `1` pt. Tie: `2` pts each. |
-| **Pairs** (2v2v2, 2v2v2v2) | Ranked by pair total using the FFA scale applied to pairs (`P - r + 1` per player, scaled by 2). |
-| **One vs. the rest** | If the solo player wins: solo earns `4` pts, others earn `1`. If the rest win: solo earns `1`, top contributor earns `4`, other hunters earn `3`. |
-| **All together** (Co-op / Score attack) | Ranked by individual contribution using the FFA scale; if the group fails the shared goal, everyone loses `1` pt (floor `0`). |
+| **`Individual`** (N players) | Rank `r` (1 = first, N = last) earns `N - r + 1` points (e.g., in 4p: `4, 3, 2, 1`; in 8p: `8, 7, ..., 1`). Ties share the higher rank's points. |
+| **`Duel`** (2 players) | Winner: `3` pts, Loser: `1` pt. Tie: `2` pts each. |
+| **`Fixed Teams`** (2v2, 3v3, 4v4) | Every member of the winning team earns `3` pts; losing team earns `1` pt. Tie: `2` pts each. |
+| **`Pairs`** (2v2v2, 2v2v2v2) | Ranked by pair total using the `Individual` scale applied to pairs (`(P - r + 1) * 2` per player). |
+| **`Fixed 1vRest`** | If the fixed solo player wins: solo earns `4` pts, others earn `1`. If the rest win: solo earns `1`, top contributor earns `4`, other hunters earn `3`. |
+| **`Co-op`** | Each co-op game explicitly defines how match points are awarded (default fallback: individual contribution ranking via `Individual`, minus `1` pt with floor `0` if the group fails the shared goal). |
 
 ## Last-Place Tracking ("The Bill")
 

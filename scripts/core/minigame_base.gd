@@ -93,7 +93,8 @@ func finish_with_current_scores(coop_ok: bool = true) -> void:
 		return
 	_finished = true
 	is_running = false
-	var res := RoundResult.from_raw_scores(meta, scores, seat_teams, coop_ok)
+	var mode: String = meta.scoring_mode if meta else "Individual"
+	var res := RoundResult.from_raw_scores(meta, scores, seat_teams, coop_ok, mode)
 	round_finished.emit(res)
 
 

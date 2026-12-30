@@ -9,6 +9,7 @@ const POST_ROUND_HOLD: float = 0.85
 
 var _minigame_mount: Node2D
 var _minigame: MinigameBase
+var _hud_layer: CanvasLayer
 var _stopwatch_lbl: Label
 var _intro_ribbon: PanelContainer
 var _intro_title: Label
@@ -27,6 +28,10 @@ func _ready() -> void:
 	_minigame_mount = Node2D.new()
 	add_child(_minigame_mount)
 
+	_hud_layer = CanvasLayer.new()
+	_hud_layer.layer = 10
+	add_child(_hud_layer)
+
 	_build_hud()
 	_mount_current_minigame()
 
@@ -37,7 +42,7 @@ func _build_hud() -> void:
 	watch_panel.position = Vector2(835, 16)
 	watch_panel.custom_minimum_size = Vector2(250, 74)
 	watch_panel.add_theme_stylebox_override("panel", Palette.make_flat_box(Palette.MUSTARD, Palette.NAVY, 5, 14, 18, 6))
-	add_child(watch_panel)
+	_hud_layer.add_child(watch_panel)
 
 	_stopwatch_lbl = Label.new()
 	_stopwatch_lbl.text = "0:45"
@@ -50,7 +55,7 @@ func _build_hud() -> void:
 	_intro_ribbon.position = Vector2(36, 22)
 	_intro_ribbon.custom_minimum_size = Vector2(720, 150)
 	_intro_ribbon.add_theme_stylebox_override("panel", Palette.make_flat_box(Palette.RED, Palette.NAVY, 5, 4, 24, 14))
-	add_child(_intro_ribbon)
+	_hud_layer.add_child(_intro_ribbon)
 
 	var intro_box := VBoxContainer.new()
 	intro_box.add_theme_constant_override("separation", 6)
@@ -71,7 +76,7 @@ func _build_hud() -> void:
 	_plates_row.size = Vector2(1848, 92)
 	_plates_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_plates_row.add_theme_constant_override("separation", 14)
-	add_child(_plates_row)
+	_hud_layer.add_child(_plates_row)
 
 
 func _mount_current_minigame() -> void:

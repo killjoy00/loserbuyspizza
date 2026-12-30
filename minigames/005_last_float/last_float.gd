@@ -15,6 +15,8 @@ enum PlayerState {
 	SPLASH_IN,
 }
 
+const FINAL_ESCALATION_SEC: float = 15.0
+const WARNING_FLASH_HZ: float = 2.5
 const Y_SQUASH: float = 0.78
 const MIN_RADIUS: float = 175.0
 const PLAYER_COLLISION_RADIUS: float = 48.0
@@ -31,6 +33,7 @@ const WAVE_SURGE_DURATION: float = 0.92
 const SPLASH_IN_DURATION: float = 0.55
 const SPAWN_SHIELD_DURATION: float = 1.0
 
+var round_seed: int = 0
 var _center: Vector2 = Vector2(960.0, 520.0)
 var _start_radius: float = 385.0
 var _current_radius: float = 385.0
@@ -38,6 +41,7 @@ var _elapsed: float = 0.0
 var _shake_timer: float = 0.0
 var _shake_strength: float = 0.0
 var _rng := RandomNumberGenerator.new()
+var _fx_layer: Node2D
 
 # seat_index -> Dictionary state record
 var _players: Dictionary = {}
@@ -49,7 +53,15 @@ var _callouts: Array[Dictionary] = [] # [{pos, text, color, life, max_life}]
 
 
 func _on_minigame_setup() -> void:
-	_rng.randomize()
+	if round_seed != 0:
+		_rng.seed = round_seed
+	else:
+		_rng.randomize()
+	if _fx_layer == null:
+		_fx_layer = Node2D.new()
+		_fx_layer.z_index = ArenaController.Z_EFFECTS
+		_fx_layer.draw.connect(_draw_fx)
+		add_child(_fx_layer)
 	var arena := ArenaController.playable_rect(get_viewport_rect().size, 80.0)
 	_center = arena.get_center() + Vector2(0.0, 12.0)
 
@@ -120,6 +132,8 @@ func _on_minigame_tick(delta: float) -> void:
 	_step_fx(delta)
 	_sync_all_rig_transforms()
 	queue_redraw()
+	if _fx_layer:
+		_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -399,16 +413,16 @@ func _sync_all_rig_transforms() -> void:
 			PlayerState.ON_PLATFORM:
 				rig.visible = true
 				rig.position = world_pos + Vector2(0.0, -28.0)
-				rig.z_index = 20 + int(world_pos.y * 0.1)
+				rig.z_index = ArenaController.character_z(world_pos.y)
 			PlayerState.FALLING:
 				var fall_t: float = clampf(1.0 - float(p["state_timer"]) / FALL_DURATION, 0.0, 1.0)
 				rig.visible = true
 				rig.position = world_pos + Vector2(0.0, lerpf(-28.0, 44.0, fall_t))
-				rig.z_index = 5
+				rig.z_index = ArenaController.Z_FALLEN
 			PlayerState.WAVE_AIM:
 				rig.visible = true
 				rig.position = world_pos + Vector2(0.0, -8.0)
-				rig.z_index = 35
+				rig.z_index = ArenaController.Z_FOREGROUND
 			PlayerState.WAVE_SURGE:
 				rig.visible = false
 			PlayerState.SPLASH_IN:
@@ -416,7 +430,7 @@ func _sync_all_rig_transforms() -> void:
 				var arc_h: float = sin(t * PI) * 210.0
 				rig.visible = true
 				rig.position = world_pos + Vector2(0.0, -28.0 - arc_h)
-				rig.z_index = 60
+				rig.z_index = ArenaController.Z_AIRBORNE
 
 
 func _get_sumo_input(p: Dictionary) -> Vector2:
@@ -531,9 +545,6 @@ func _draw() -> void:
 	# 4. Active surging revenge waves
 	_draw_revenge_waves()
 
-	# 5. Flat cutout impact bursts & score callouts
-	_draw_fx()
-
 
 func _draw_water_stripes(vp: Vector2) -> void:
 	var ripple_col := Color(Palette.PAPER.r, Palette.PAPER.g, Palette.PAPER.b, 0.32)
@@ -555,9 +566,10 @@ func _draw_floating_platform() -> void:
 	var foam_pts := _make_ellipse_points(_center + Vector2(0, rim_height + 4.0), r + 16.0, (r + 16.0) * Y_SQUASH, segments)
 	draw_polyline(foam_pts, Palette.PAPER, 5.0, true)
 
-	# Isometric vertical side wall (Red/Mustard warning rim when small, Dark Teal normally)
-	var low_time: bool = time_remaining <= 15.0
-	var wall_col: Color = Palette.RED if (low_time and int(_elapsed * 6.0) % 2 == 0) else Palette.DARK_TEAL
+	# Isometric vertical side wall (Red/Mustard warning rim when small, Dark Teal normally; <= 3 Hz)
+	var low_time: bool = time_remaining <= FINAL_ESCALATION_SEC
+	var flash_on: bool = fmod(_elapsed * WARNING_FLASH_HZ, 1.0) < 0.5
+	var wall_col: Color = Palette.RED if (low_time and flash_on) else Palette.DARK_TEAL
 	var side_poly := PackedVector2Array()
 	var half_segs: int = segments >> 1
 	for i in range(0, half_segs + 1):
@@ -657,32 +669,34 @@ func _draw_revenge_waves() -> void:
 
 
 func _draw_fx() -> void:
+	if _fx_layer == null:
+		return
 	for b in _bursts:
 		var t: float = 1.0 - clampf(float(b["life"]) / float(b["max_life"]), 0.0, 1.0)
 		var pos: Vector2 = b["pos"]
 		var r: float = float(b["radius"]) * lerpf(0.45, 1.25, t)
 		if str(b["kind"]) == "splash":
 			var ring := _make_ellipse_points(pos, r, r * Y_SQUASH, 24)
-			draw_polyline(ring, Palette.PAPER, 6.0 * (1.0 - t) + 2.0, true)
+			_fx_layer.draw_polyline(ring, Palette.PAPER, 6.0 * (1.0 - t) + 2.0, true)
 			var inner := _make_ellipse_points(pos, r * 0.65, r * 0.65 * Y_SQUASH, 20)
-			draw_polyline(inner, Palette.NAVY, 3.0, true)
+			_fx_layer.draw_polyline(inner, Palette.NAVY, 3.0, true)
 		else:
 			# Flat cream, mustard, and red star cutout burst (matching Plate 04)
 			var outer_star := _make_star_points(pos, r, r * 0.45, 8)
 			var mid_star := _make_star_points(pos, r * 0.68, r * 0.3, 8)
-			draw_colored_polygon(outer_star, Palette.RED)
-			draw_colored_polygon(mid_star, Palette.MUSTARD)
+			_fx_layer.draw_colored_polygon(outer_star, Palette.RED)
+			_fx_layer.draw_colored_polygon(mid_star, Palette.MUSTARD)
 			var closed := outer_star.duplicate()
 			closed.append(outer_star[0])
-			draw_polyline(closed, Palette.NAVY, 3.5, true)
+			_fx_layer.draw_polyline(closed, Palette.NAVY, 3.5, true)
 
 	var font := Palette.get_display_font()
 	for c in _callouts:
 		var pos: Vector2 = c["pos"]
 		var text: String = str(c["text"])
 		var col: Color = c["color"]
-		draw_string(font, pos + Vector2(-78, 3), text, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 42, Palette.NAVY)
-		draw_string(font, pos + Vector2(-80, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 42, col)
+		_fx_layer.draw_string(font, pos + Vector2(-78, 3), text, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 42, Palette.NAVY)
+		_fx_layer.draw_string(font, pos + Vector2(-80, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 42, col)
 
 
 func _make_ellipse_points(center: Vector2, rx: float, ry: float, segs: int, closed: bool = true) -> PackedVector2Array:
