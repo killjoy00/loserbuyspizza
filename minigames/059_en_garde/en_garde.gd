@@ -141,6 +141,11 @@ func _on_minigame_setup() -> void:
 	_fx_layer.queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	_thrown_swords.assign(_thrown_swords.filter(func(sw: Dictionary) -> bool: return int(sw["owner"]) != seat_index))
+	if _row_holder == seat_index:
+		_row_holder = -1
+
 func _on_minigame_start() -> void:
 	for sidx in _seat_order:
 		(_players[sidx]["rig"] as CharacterRig).trigger_squash(Vector2(1.16, 0.86))
@@ -247,7 +252,7 @@ func _read_player_input(p: Dictionary, delta: float) -> Dictionary:
 			"lunge": is_seat_just_pressed(sidx, "confirm"),
 			"throw": is_seat_just_pressed(sidx, "cancel"),
 		}
-	return _compute_bot_input(p, delta)
+	return bot_play(sidx, _compute_bot_input(p, delta))
 
 
 func _compute_bot_input(p: Dictionary, delta: float) -> Dictionary:

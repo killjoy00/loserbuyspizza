@@ -155,6 +155,11 @@ func _on_minigame_setup() -> void:
 	_effects_layer.queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	_bot_plans.erase(seat_index)
+	if _phase_timer.phase_name == PHASE_PICKING: # a check already revealed keeps the number it was judged by
+		_payers_required = _compute_payers_required(active_seats.size() - 1)
+
 func _on_minigame_start() -> void:
 	queue_redraw()
 	_effects_layer.queue_redraw()
@@ -210,6 +215,7 @@ func _multiplier_for_check(check_idx: int) -> int:
 
 func _begin_check(check_idx: int) -> void:
 	_current_mult = _multiplier_for_check(check_idx)
+	_payers_required = _compute_payers_required(active_seats.size())
 	_check_settled = false
 	_revealed_payers = 0
 	_revealed_dodgers = 0
@@ -510,7 +516,7 @@ func _draw_receipt_header(rect: Rect2, font: Font) -> void:
 	var is_final: bool = check_num == CHECKS_PER_ROUND
 	var pulse_scale: float = 1.0
 	if is_final:
-		pulse_scale = 1.0 + 0.04 * sin(_visual_time * TAU * FINAL_CHECK_PULSE_HZ)
+		pulse_scale = 1.0 + 0.04 * sin(_visual_time * TAU * flash_hz(FINAL_CHECK_PULSE_HZ))
 	var badge_w: float = 340.0 * pulse_scale
 	var badge_h: float = 72.0 * pulse_scale
 	var badge_rect := Rect2(

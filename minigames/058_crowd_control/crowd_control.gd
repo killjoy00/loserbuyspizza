@@ -136,6 +136,10 @@ func _on_minigame_setup() -> void:
 	_fx_layer.queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	for g in _gates:
+		(g["trigger_seats"] as Array).erase(seat_index)
+
 func _on_minigame_start() -> void:
 	for seat_idx in _seat_order:
 		(_players[seat_idx]["rig"] as CharacterRig).trigger_squash(Vector2(1.16, 0.86))
@@ -236,7 +240,7 @@ func _read_player_input(p: Dictionary) -> Dictionary:
 			"move": get_seat_move_vector(seat_idx),
 			"boost": is_seat_just_pressed(seat_idx, "confirm"),
 		}
-	return _compute_bot_input(p)
+	return bot_play(seat_idx, _compute_bot_input(p))
 
 
 func _compute_bot_input(p: Dictionary) -> Dictionary:
@@ -570,7 +574,7 @@ func _draw() -> void:
 		var halo_col: Color = Color(Palette.RED.r, Palette.RED.g, Palette.RED.b, 0.10) if is_mega else Color(Palette.MUSTARD.r, Palette.MUSTARD.g, Palette.MUSTARD.b, 0.09)
 		draw_circle(gpos, GATE_BLAST_RADIUS * 0.45, halo_col)
 
-		var beam_col: Color = Palette.RED if (is_mega and sin(_elapsed * TAU * MEGA_GATE_PULSE_HZ) >= 0.0) else Palette.MUSTARD
+		var beam_col: Color = Palette.RED if (is_mega and sin(_elapsed * TAU * flash_hz(MEGA_GATE_PULSE_HZ)) >= 0.0) else Palette.MUSTARD
 		if st == "ARMED":
 			beam_col = Palette.PAPER
 		draw_line(p1, p2, Palette.NAVY, 16.0)

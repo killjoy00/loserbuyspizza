@@ -132,7 +132,6 @@ func _on_minigame_setup() -> void:
 			"freeze_uses": FREEZE_USES_PER_ROUND,
 			"freeze_timer": 0.0,
 			"finish_time": 9999.0,
-			"finish_rank": 0,
 			"dust_cd": 0.0,
 			"bot_sprint_at": rng.randf_range(BOT_SPRINT_MIN_PROGRESS, BOT_SPRINT_MAX_PROGRESS),
 			"bot_pause_timer": rng.randf_range(1.2, 4.0),
@@ -171,6 +170,10 @@ func _on_minigame_setup() -> void:
 	queue_redraw()
 	_fx_layer.queue_redraw()
 
+
+func _on_seat_leaving(seat_index: int) -> void:
+	if int(_players[seat_index]["state"]) == PlayerState.CHECKED_OUT:
+		_checkout_count -= 1
 
 func _on_minigame_start() -> void:
 	pass
@@ -293,7 +296,6 @@ func _step_players(delta: float, in_last_call: bool) -> void:
 			p["state"] = PlayerState.CHECKED_OUT
 			p["finish_time"] = _elapsed
 			_checkout_count += 1
-			p["finish_rank"] = _checkout_count
 			if _first_checkout_time < 0.0:
 				_first_checkout_time = _elapsed
 			set_seat_score(seat_idx, MAX_PROGRESS_SCORE)
@@ -322,7 +324,7 @@ func _read_player_input(p: Dictionary, delta: float, in_last_call: bool) -> Dict
 			"sprint": is_seat_held(seat_idx, "cancel"),
 			"freeze": is_seat_just_pressed(seat_idx, "confirm"),
 		}
-	return _compute_bot_input(p, delta, in_last_call)
+	return bot_play(seat_idx, _compute_bot_input(p, delta, in_last_call), ["sprint"])
 
 
 func _compute_bot_input(p: Dictionary, delta: float, in_last_call: bool) -> Dictionary:
@@ -469,7 +471,7 @@ func _draw() -> void:
 	# Right Checkout exit mat
 	var exit_rect := Rect2(Vector2(_exit_x, _lobby_rect.position.y), Vector2(EXIT_ZONE_WIDTH, _lobby_rect.size.y))
 	var in_last_call: bool = _elapsed >= BLEND_PHASE_DURATION
-	var bell_flash: bool = in_last_call and sin(_elapsed * TAU * BELL_FLASH_HZ) >= 0.0
+	var bell_flash: bool = in_last_call and sin(_elapsed * TAU * flash_hz(BELL_FLASH_HZ)) >= 0.0
 	var exit_bg: Color = Color(Palette.RED.r, Palette.RED.g, Palette.RED.b, 0.28 if bell_flash else 0.16)
 	draw_rect(exit_rect, exit_bg, true)
 	draw_line(Vector2(_exit_x, _lobby_rect.position.y), Vector2(_exit_x, _lobby_rect.end.y), Palette.RED, 6.0)

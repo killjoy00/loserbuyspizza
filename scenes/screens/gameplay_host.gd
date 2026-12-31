@@ -1,10 +1,12 @@
 extends Control
 ## Plate 04: Gameplay Host.
-## Owns the red intro ribbon (peels away before play starts), centered top stopwatch,
-## clear upper-right corner, and fixed-order bottom P1-P8 seat plates.
+## Owns the red intro ribbon (waits for players per the INSTRUCTIONS setting, then peels away), centered top
+## stopwatch, clear upper-right corner, and fixed-order bottom P1-P8 seat plates.
 
 const SEAT_PLATE_SCENE: PackedScene = preload("res://scenes/components/seat_plate.tscn")
-const INTRO_DURATION: float = 5.0 # long enough to read the goal and controls aloud
+const INTRO_DURATION: float = 5.0 # long enough to read the goal and controls aloud, when nobody has to confirm
+const READY_GRACE: float = 0.4 # an A meant for the last screen must not confirm this one
+const PRACTICE_HOLD: float = 2.2 # time to read the placing before practice starts over
 const FIND_YOURSELF_BEAT: float = 0.7 # the ribbon hides part of the arena, so wait once it is gone
 const POST_ROUND_HOLD: float = 0.85
 
@@ -12,11 +14,12 @@ var _minigame_mount: Node2D
 var _minigame: MinigameBase
 var _hud_layer: CanvasLayer
 var _stopwatch_lbl: Label
-var _intro_ribbon: PanelContainer
+var _intro_ribbon: VBoxContainer
+var _ready_prompt: PromptButton
 var _plates_row: HBoxContainer
 var _plates_by_seat: Dictionary = {}
 
-var _intro_timer: float = INTRO_DURATION
+var _intro_time: float = 0.0
 var _in_intro: bool = true
 var _finishing: bool = false
 
@@ -31,6 +34,7 @@ func _ready() -> void:
 	_hud_layer.layer = 10
 	add_child(_hud_layer)
 
+	SessionManager.seat_left.connect(_on_seat_left)
 	_build_hud()
 	_mount_current_minigame()
 
@@ -50,9 +54,9 @@ func _build_hud() -> void:
 	watch_panel.add_child(_stopwatch_lbl)
 
 	# Upper-left red intro ribbon (peels away before the first live hazard)
-	_intro_ribbon = PanelContainer.new()
+	_intro_ribbon = VBoxContainer.new()
 	_intro_ribbon.position = Vector2(36, 22)
-	_intro_ribbon.add_theme_stylebox_override("panel", Palette.make_flat_box(Palette.RED, Palette.NAVY, 5, 4, 24, 16))
+	_intro_ribbon.add_theme_constant_override("separation", 12)
 	_hud_layer.add_child(_intro_ribbon)
 
 	# Bottom bar: one plate per active seat, always in seat order
@@ -87,10 +91,10 @@ func _mount_current_minigame() -> void:
 	_minigame.round_finished.connect(_on_round_finished)
 	var round_seed: int = randi()
 	print("round_seed=%d game=#%d seats=%d" % [round_seed, meta.catalog_idx, seats.size()]) # replay key
+	_minigame.house_rule = SessionManager.current_rule
+	_minigame.bot_level = SessionManager.bot_level
 	_minigame.setup_round(meta, seats, round_seed)
-
-	var prefix := "TIEBREAKER · " if SessionManager.tiebreaker_active else ""
-	_intro_ribbon.add_child(HowToPlay.new(meta, prefix))
+	_fill_intro(meta)
 	_update_stopwatch(float(meta.duration_sec))
 
 	for seat in seats:
@@ -101,15 +105,61 @@ func _mount_current_minigame() -> void:
 		_plates_by_seat[sidx] = plate
 
 
-func _process(delta: float) -> void:
-	if _finishing or _minigame == null:
+func _fill_intro(meta: MinigameMeta) -> void:
+	var prefix: String = ""
+	if SessionManager.is_practice:
+		prefix = "PRACTICE · "
+	elif SessionManager.tiebreaker_active:
+		prefix = "TIEBREAKER · "
+	var how_to := PanelContainer.new()
+	how_to.add_theme_stylebox_override("panel", Palette.make_flat_box(Palette.RED, Palette.NAVY, 5, 4, 24, 16))
+	how_to.add_child(HowToPlay.new(meta, prefix))
+	_intro_ribbon.add_child(how_to)
+	if not SessionManager.current_rule.is_empty():
+		_intro_ribbon.add_child(HouseRules.make_tag(SessionManager.current_rule))
+
+	if not _waits_for_players():
+		return
+	var ready_box := PanelContainer.new()
+	ready_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	ready_box.add_theme_stylebox_override("panel", Palette.make_flat_box(Palette.PAPER, Palette.NAVY, 5, 4, 20, 6))
+	_ready_prompt = PromptButton.new("A", "", _peel_intro_and_start, 52) # a mouse click starts for everyone
+	ready_box.add_child(_ready_prompt)
+	_intro_ribbon.add_child(ready_box)
+
+
+func _waits_for_players() -> bool:
+	return SessionManager.instructions_wait != SessionManager.Wait.NOBODY and not _player_seats().is_empty()
+
+
+## Seats somebody has to press A for. Bots are always ready.
+func _player_seats() -> Array:
+	return _minigame.active_seats.filter(func(s: Dictionary) -> bool: return not bool(s["is_bot"])).map(func(s: Dictionary) -> int: return int(s["seat_index"]))
+
+
+func _physics_process(delta: float) -> void:
+	if not _in_intro or _finishing or _minigame == null:
+		return
+	_intro_time += delta
+	if not _waits_for_players():
+		if _intro_time >= INTRO_DURATION:
+			_peel_intro_and_start()
 		return
 
-	if _in_intro:
-		_intro_timer -= delta
-		if _intro_timer <= 0.0:
-			_peel_intro_and_start()
-	else:
+	# A seat whose pad is missing holds nobody up, unless every pad is gone.
+	var here: Array = _player_seats().filter(InputRouter.is_seat_connected)
+	for seat_index: int in here:
+		if _intro_time >= READY_GRACE and InputRouter.is_action_just_pressed(seat_index):
+			(_plates_by_seat[seat_index] as SeatPlate).is_ready = true
+	var confirmed: int = here.filter(func(s: int) -> bool: return (_plates_by_seat[s] as SeatPlate).is_ready).size()
+	var needed: int = 1 if SessionManager.instructions_wait == SessionManager.Wait.ONE_PLAYER else maxi(here.size(), 1)
+	_ready_prompt.text = "START" if needed == 1 else "READY  %d/%d" % [confirmed, needed]
+	if confirmed >= needed:
+		_peel_intro_and_start()
+
+
+func _process(_delta: float) -> void:
+	if not _in_intro and not _finishing and _minigame:
 		_update_stopwatch(_minigame.time_remaining)
 
 
@@ -121,7 +171,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _peel_intro_and_start() -> void:
+	if not _in_intro:
+		return
 	_in_intro = false
+	for plate: SeatPlate in _plates_by_seat.values():
+		plate.is_ready = false
 	var tween := create_tween()
 	tween.tween_property(_intro_ribbon, "position:x", -900.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	tween.tween_callback(_intro_ribbon.hide)
@@ -141,13 +195,47 @@ func _on_round_finished(result: RoundResult) -> void:
 	if _finishing:
 		return
 	_finishing = true
-	SessionManager.record_round_result(result)
+	if SessionManager.is_practice:
+		_show_practice_result(result)
+		await get_tree().create_timer(PRACTICE_HOLD, false).timeout
+		SceneRouter.go_to("gameplay", "stamp")
+		return
+	SessionManager.record_round_result(result, _minigame.stats)
 	# Hold the last action for a beat before stamping into Standings
 	await get_tree().create_timer(POST_ROUND_HOLD).timeout
 	SceneRouter.go_to("standings", "stamp")
 
 
+## Practice keeps no score, so this is the only word on how it went.
+func _show_practice_result(result: RoundResult) -> void:
+	var you: int = _player_seats()[0]
+	var place: int = 1 + result.match_points.values().filter(func(pts: int) -> bool: return pts > int(result.match_points[you])).size()
+	var stamp := Label.new()
+	stamp.text = "YOU CAME %s OF %d" % [RoundResult.ordinal(place), result.match_points.size()]
+	Palette.style_label(stamp, 110, Palette.RED)
+	stamp.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.PAPER, Palette.RED, 8, 14, 40, 10))
+	stamp.rotation_degrees = -4.0
+	_hud_layer.add_child(stamp)
+	stamp.reset_size()
+	stamp.position = Vector2(960, 500) - stamp.size * 0.5
+
+
+func _on_seat_left(seat_index: int) -> void:
+	if not SessionManager.can_match_continue():
+		_finishing = true
+		SceneRouter.go_to("title", "peel")
+		return
+	if _plates_by_seat.has(seat_index):
+		(_plates_by_seat[seat_index] as SeatPlate).queue_free()
+		_plates_by_seat.erase(seat_index)
+	if not _finishing:
+		_minigame.remove_seat(seat_index)
+
+
 func _update_stopwatch(sec: float) -> void:
+	if SessionManager.current_rule == "broken_clock":
+		_stopwatch_lbl.text = "?:??"
+		return
 	var total: int = maxi(0, int(ceil(sec)))
 	var mins: int = int(total / 60)
 	var rem: int = total % 60

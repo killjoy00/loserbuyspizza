@@ -145,6 +145,11 @@ func _on_minigame_setup() -> void:
 	_fx_layer.queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	for theirs: Array[Dictionary] in [_charges, _blasts]:
+		theirs.assign(theirs.filter(func(c: Dictionary) -> bool: return int(c["owner"]) != seat_index))
+
+
 func _on_minigame_start() -> void:
 	for sidx in _seat_order:
 		(_players[sidx]["rig"] as CharacterRig).trigger_squash(Vector2(1.16, 0.86))
@@ -278,7 +283,7 @@ func _read_player_input(p: Dictionary) -> Dictionary:
 			"charge": is_seat_just_pressed(sidx, "confirm"),
 			"rotate": is_seat_just_pressed(sidx, "cancel"),
 		}
-	return _compute_bot_input(p)
+	return bot_play(sidx, _compute_bot_input(p))
 
 
 func _compute_bot_input(p: Dictionary) -> Dictionary:
@@ -500,7 +505,7 @@ func _draw() -> void:
 		for cell in (bl["cells"] as Dictionary).keys():
 			blasting_cells[cell] = true
 
-	var pulse_on: bool = sin(_elapsed * TAU * WIRE_PULSE_HZ) >= 0.0
+	var pulse_on: bool = sin(_elapsed * TAU * flash_hz(WIRE_PULSE_HZ)) >= 0.0
 	var half: float = TILE_SIZE * 0.5
 
 	for r in range(GRID_ROWS):

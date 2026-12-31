@@ -5,7 +5,7 @@ Checks:
 - Required 14 sections (including Section 10 "Player-Count Scaling & Team Readability")
 - Valid Format and explicit Scoring rows, Intro Objective <= 10 words
 - Zero gameplay numbers leaked outside Section 9 (Tuning Numbers)
-- Flash constants (*_HZ) strictly <= 3.0 Hz
+- Flash constants (*_HZ) strictly <= 3.0 Hz, and game code reads them through flash_hz()
 - Arena fit test: Derived ARENA_WIDTH and ARENA_HEIGHT fit inside playable_rect
   at 1920x1080 (1728x820) and 1280x720 (canvas_items uniform scale: 1152x546.67)
   across every supported player count.
@@ -177,6 +177,16 @@ def check_spec(path: Path) -> list[str]:
     return errors
 
 
+def check_flash_code(path: Path) -> list[str]:
+    """DOUBLE SPEED would double a flash rate, so code must read every *_HZ constant through flash_hz()."""
+    return [
+        f"line {n}: {m.group(0)} must be wrapped in flash_hz()"
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if not line.lstrip().startswith("const ")
+        for m in re.finditer(r"(?<!flash_hz\()\b[A-Z][A-Z0-9_]*_HZ\b", line)
+    ]
+
+
 def main() -> None:
     specs = sorted(p for p in GAMES_DIR.glob("[0-9]*.md"))
     all_errors: list[str] = []
@@ -187,6 +197,9 @@ def main() -> None:
                 all_errors.append(f"{spec.name}: {e}")
         else:
             print(f"  SPEC OK  [{spec.name}]")
+
+    for script in sorted((ROOT / "minigames").glob("*/*.gd")):
+        all_errors += [f"{script.name}: {e}" for e in check_flash_code(script)]
 
     if all_errors:
         print("\nFAILED:")

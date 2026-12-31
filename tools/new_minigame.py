@@ -59,7 +59,7 @@ class_name Minigame{class_pascal}
 ## Rule: {game["rule"]}
 ## Playtest note: {game["playtest_note"]}
 
-var _actors: Dictionary = {{}}
+var _rigs: Dictionary = {{}}
 
 
 func _on_minigame_setup() -> void:
@@ -68,7 +68,7 @@ func _on_minigame_setup() -> void:
 \t\tvar seat: Dictionary = active_seats[i]
 \t\tvar seat_idx: int = int(seat["seat_index"])
 \t\tvar rig: CharacterRig = spawn_character_rig(seat, spawn_points[i])
-\t\t_actors[seat_idx] = rig
+\t\t_rigs[seat_idx] = rig
 
 
 func _on_minigame_start() -> void:
@@ -78,8 +78,8 @@ func _on_minigame_start() -> void:
 func _on_minigame_tick(delta: float) -> void:
 \tfor seat in active_seats:
 \t\tvar seat_idx: int = int(seat["seat_index"])
-\t\tvar move_vec: Vector2 = get_seat_move_vector(seat_idx)
-\t\tvar rig: CharacterRig = _actors.get(seat_idx)
+\t\tvar move_vec: Vector2 = get_seat_move_vector(seat_idx) # a bot's own choice goes through bot_play()
+\t\tvar rig: CharacterRig = _rigs.get(seat_idx)
 \t\tif rig:
 \t\t\trig.position += move_vec * 360.0 * delta
 \t\t\trig.position = ArenaController.clamp_to_arena(rig.position, get_viewport_rect().size, 120.0)

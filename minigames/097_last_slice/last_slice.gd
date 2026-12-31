@@ -163,6 +163,11 @@ func _on_minigame_setup() -> void:
 	_fx_layer.queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	for p in _players.values():
+		if int(p["last_bumped_by"]) == seat_index:
+			p["last_bumped_by"] = -1
+
 func _on_minigame_start() -> void:
 	for seat_idx in _seat_order:
 		var rig: CharacterRig = _players[seat_idx]["rig"]
@@ -298,7 +303,7 @@ func _read_player_input(p: Dictionary) -> Dictionary:
 			"move": get_seat_move_vector(seat_idx),
 			"dash": is_seat_just_pressed(seat_idx, "confirm"),
 		}
-	return _compute_bot_input(p)
+	return bot_play(seat_idx, _compute_bot_input(p))
 
 
 func _compute_bot_input(p: Dictionary) -> Dictionary:
@@ -637,7 +642,7 @@ func _draw_slice(slice_idx: int, s: Dictionary, center_pt: Vector2) -> void:
 
 	var crust_col := Color(Palette.MUSTARD.r, Palette.MUSTARD.g, Palette.MUSTARD.b, alpha)
 	var cheese_col := Color(0.99, 0.93, 0.76, alpha)
-	var flash_warn: bool = st == SliceState.CRACKING and sin(_elapsed * TAU * WARNING_FLASH_HZ) >= 0.0
+	var flash_warn: bool = st == SliceState.CRACKING and sin(_elapsed * TAU * flash_hz(WARNING_FLASH_HZ)) >= 0.0
 	if flash_warn:
 		cheese_col = Color(Palette.RED.r, Palette.RED.g, Palette.RED.b, 0.35)
 		crust_col = Color(Palette.RED.r, Palette.RED.g, Palette.RED.b, alpha)

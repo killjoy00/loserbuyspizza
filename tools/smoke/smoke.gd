@@ -1,9 +1,14 @@
 extends Node
-## Headless all-bot round of every built game at min and max headcount.
+## Headless all-bot round of every built game at min and max headcount, then one where two players leave partway.
+## Team games also play a few short-handed rounds, to check that the team ahead on screen gets the points.
 ## godot --headless --path . res://tools/smoke/smoke.tscn
 
 const DT: float = 1.0 / 60.0
 const SEED: int = 20261230
+const LEAVE_AFTER: float = 4.0
+const SHORT_HANDED_ROUNDS: int = 16
+
+var _shown_winner: int = -1 # team the last game's screen had ahead; -1 for none
 
 
 func _ready() -> void:
@@ -23,10 +28,24 @@ func _ready() -> void:
 				why = "same seed gave %s then %s" % [a, b]
 			failures += int(why != "")
 			print("%s #%d %s %dp %s" % ["FAIL" if why else "ok  ", meta.catalog_idx, meta.title, count, why if why else str(a)])
+		var most: int = meta.player_counts.max()
+		var ranked := _play(meta, most, [0, most - 1])
+		var left_ok: bool = ranked.size() == most - 2 and not ranked.has(0) and not ranked.has(most - 1)
+		failures += int(not left_ok)
+		print("%s #%d %s %dp, P1 and P%d leave: %s" % ["ok  " if left_ok else "FAIL", meta.catalog_idx, meta.title, most, most, ranked])
+		if meta.scoring_for(6) == "Fixed Teams":
+			var wrong: int = 0
+			for i in SHORT_HANDED_ROUNDS:
+				var points := _play(meta, 6, [0], LEAVE_AFTER if i % 2 else meta.duration_sec * 0.5, SEED + i)
+				if _shown_winner != -1:
+					wrong += int(points.keys().any(func(s: int) -> bool: return (points[s] == 3) != (s % 2 == _shown_winner)))
+			failures += int(wrong > 0)
+			print("%s #%d %s 6p, P1 leaves: wrong team won %d of %d" % ["FAIL" if wrong else "ok  ", meta.catalog_idx, meta.title, wrong, SHORT_HANDED_ROUNDS])
 	get_tree().quit(1 if failures else 0)
 
 
-func _play(meta: MinigameMeta, count: int) -> Dictionary:
+## leavers go after leave_after seconds. That round also has slow bots and a house rule, to cover both.
+func _play(meta: MinigameMeta, count: int, leavers: Array = [], leave_after: float = LEAVE_AFTER, round_seed: int = SEED) -> Dictionary:
 	var packed := load(meta.scene_path) as PackedScene
 	var game: MinigameBase = (packed.instantiate() if packed else null) as MinigameBase
 	if game == null:
@@ -38,11 +57,27 @@ func _play(meta: MinigameMeta, count: int) -> Dictionary:
 		seats.append({"seat_index": i, "character_id": Palette.get_all_characters()[i].id, "is_bot": true})
 	var out: Dictionary = {}
 	game.round_finished.connect(func(r: RoundResult) -> void: out.merge(r.match_points))
-	game.setup_round(meta, seats, SEED)
+	if not leavers.is_empty():
+		game.bot_level = "easy"
+		game.house_rule = HouseRules.for_round("double_speed", meta)
+	game.setup_round(meta, seats, round_seed)
 	game.start_round()
 	for i in int((meta.duration_sec + 15) / DT):
 		if not game.is_running:
 			break
 		game._physics_process(DT)
+		if not leavers.is_empty() and game.time_remaining < meta.duration_sec - leave_after:
+			for seat_index: int in leavers:
+				game.remove_seat(seat_index)
+			leavers = []
+	_shown_winner = _team_ahead_on_screen(game)
 	game.free()
 	return out
+
+
+func _team_ahead_on_screen(game: MinigameBase) -> int:
+	var totals: Variant = game.get(&"_team_scores")
+	if totals is Dictionary:
+		return -1 if totals[0] == totals[1] else int(totals[1] > totals[0])
+	var winner: Variant = game.get(&"_winner_team")
+	return winner if winner is int else -1

@@ -4,6 +4,8 @@ extends Control
 const PAD_SLOTS: int = 8
 
 var _pads: Array[Label] = []
+var _stick_side: Dictionary = {} # pad -> -1, 0 or 1: where its stick is pushed
+var _is_new_push: bool = false
 
 
 func _ready() -> void:
@@ -13,9 +15,9 @@ func _ready() -> void:
 	add_child(title)
 
 	var rows := VBoxContainer.new()
-	rows.position = Vector2(72, 230)
+	rows.position = Vector2(72, 204)
 	rows.custom_minimum_size = Vector2(960, 0)
-	rows.add_theme_constant_override("separation", 18)
+	rows.add_theme_constant_override("separation", 7)
 	add_child(rows)
 
 	var on_off := [[true, "ON"], [false, "OFF"]]
@@ -25,6 +27,29 @@ func _ready() -> void:
 	_add_row(rows, "TIED FOR LAST", [[true, "SUDDEN DEATH"], [false, "SHARE THE BILL"]],
 		func() -> bool: return SessionManager.sudden_death_tiebreaker,
 		func(v: bool) -> void: SessionManager.sudden_death_tiebreaker = v)
+	_add_row(rows, "INSTRUCTIONS", [
+		[SessionManager.Wait.EVERYONE, "WAIT FOR EVERYONE"], [SessionManager.Wait.ONE_PLAYER, "WAIT FOR ONE"], [SessionManager.Wait.NOBODY, "NEVER WAIT"]],
+		func() -> int: return SessionManager.instructions_wait,
+		func(v: int) -> void: SessionManager.instructions_wait = v as SessionManager.Wait)
+	_add_row(rows, "NEXT GAME", [[true, "LOSER PICKS"], [false, "RANDOM"]],
+		func() -> bool: return SessionManager.loser_picks,
+		func(v: bool) -> void: SessionManager.loser_picks = v)
+	var games := _add_button(rows, "GAMES IN THE MIX", SceneRouter.go_to.bind("game_pool"))
+	games.draw.connect(func() -> void:
+		var built := MinigameRegistry.filter_games(0, "", "", "", "", true)
+		var on: int = built.filter(func(m: MinigameMeta) -> bool: return not SessionManager.excluded_games.has(m.catalog_idx)).size()
+		_draw_value(games, "%d OF %d" % [on, built.size()])
+	)
+	var rules: Array = [["", "NONE"]]
+	for key: String in HouseRules.NAMES:
+		rules.append([key, HouseRules.NAMES[key]])
+	rules.append([HouseRules.SURPRISE, "SURPRISE US"])
+	_add_row(rows, "HOUSE RULE", rules,
+		func() -> String: return SessionManager.house_rule_setting,
+		func(v: String) -> void: SessionManager.house_rule_setting = v)
+	_add_row(rows, "BOTS", [["easy", "EASY"], ["normal", "NORMAL"], ["hard", "HARD"]],
+		func() -> String: return SessionManager.bot_level,
+		func(v: String) -> void: SessionManager.bot_level = v)
 	_add_row(rows, "CONTROLLER RUMBLE", on_off,
 		func() -> bool: return InputRouter.rumble_enabled,
 		func(v: bool) -> void: InputRouter.rumble_enabled = v)
@@ -62,43 +87,62 @@ func _ready() -> void:
 	Palette.style_label(pad_hint, 32, Palette.DARK_TEAL)
 	add_child(pad_hint)
 
-	var back := PromptButton.new("B", "BACK", SceneRouter.go_to.bind("title"))
-	back.position = Vector2(72, 950)
+	var back := PromptButton.new("B", "BACK", SceneRouter.go_back)
+	back.position = Vector2(72, 962)
 	add_child(back)
+
+
+## One push of a stick arrives as many events, and only the first may change a setting.
+func _input(event: InputEvent) -> void:
+	if not event is InputEventJoypadMotion or event.axis != JOY_AXIS_LEFT_X:
+		return
+	var was: int = _stick_side.get(event.device, 0)
+	var side: int = int(signf(event.axis_value)) if absf(event.axis_value) >= (0.5 if was == 0 else 0.35) else 0
+	_stick_side[event.device] = side
+	_is_new_push = side != 0 and side != was
 
 
 ## choices: [[value, "TEXT"], ...]. A or right steps forward, left steps back.
 func _add_row(parent: Control, title: String, choices: Array, read: Callable, write: Callable) -> Button:
-	var btn := Button.new()
-	btn.text = title
-	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.custom_minimum_size = Vector2(960, 92)
-	Palette.style_button(btn, 44, false)
+	var btn := _add_button(parent, title)
 	var step := func(amount: int) -> void:
 		var values: Array = choices.map(func(c: Array) -> Variant: return c[0])
 		write.call(values[wrapi(values.find(read.call()) + amount, 0, values.size())])
 		SessionManager.save_settings()
 	btn.pressed.connect(step.bind(1))
-	btn.mouse_entered.connect(btn.grab_focus)
 	btn.gui_input.connect(func(event: InputEvent) -> void:
 		for side: Array in [["ui_right", 1], ["ui_left", -1]]:
-			if event.is_action_pressed(side[0]):
+			if event.is_action_pressed(side[0]) and (_is_new_push or not event is InputEventJoypadMotion):
 				step.call(side[1])
 				btn.accept_event()
 	)
 	btn.draw.connect(func() -> void:
-		var ink: Color = Palette.PAPER if btn.has_focus() else Palette.DARK_TEAL
-		var value: String = ""
 		for c: Array in choices:
 			if c[0] == read.call():
-				value = c[1]
+				_draw_value(btn, c[1])
+		var ink: Color = Palette.PAPER if btn.has_focus() else Palette.DARK_TEAL
 		var mid: float = btn.size.y * 0.5
-		btn.draw_string(Palette.get_display_font(), Vector2(550, mid + 16), value, HORIZONTAL_ALIGNMENT_CENTER, 320, 44, ink)
-		btn.draw_colored_polygon(PackedVector2Array([Vector2(544, mid - 17), Vector2(518, mid), Vector2(544, mid + 17)]), ink)
-		btn.draw_colored_polygon(PackedVector2Array([Vector2(876, mid - 17), Vector2(902, mid), Vector2(876, mid + 17)]), ink)
+		btn.draw_colored_polygon(PackedVector2Array([Vector2(530, mid - 15), Vector2(507, mid), Vector2(530, mid + 15)]), ink)
+		btn.draw_colored_polygon(PackedVector2Array([Vector2(916, mid - 15), Vector2(939, mid), Vector2(916, mid + 15)]), ink)
 	)
+	return btn
+
+
+func _add_button(parent: Control, title: String, action: Callable = Callable()) -> Button:
+	var btn := Button.new()
+	btn.text = title
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.custom_minimum_size = Vector2(960, 67)
+	Palette.style_button(btn, 38, false)
+	btn.mouse_entered.connect(btn.grab_focus)
+	if action.is_valid():
+		btn.pressed.connect(action)
 	parent.add_child(btn)
 	return btn
+
+
+func _draw_value(btn: Button, value: String) -> void:
+	btn.draw_string(Palette.get_display_font(), Vector2(535, btn.size.y * 0.5 + 14), value, HORIZONTAL_ALIGNMENT_CENTER, 376, 38, Palette.PAPER if btn.has_focus() else Palette.DARK_TEAL)
 
 
 func _process(_delta: float) -> void:

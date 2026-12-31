@@ -2,7 +2,7 @@ extends MinigameBase
 ## Copy-ready starter template for any catalog minigame.
 ## Prefer running `python3 tools/new_minigame.py <catalog_idx>` to auto-fill metadata.
 
-var _actors: Dictionary = {}
+var _rigs: Dictionary = {} # keep this name: remove_seat() clears it when a player leaves
 var _movers: Dictionary = {}
 
 
@@ -12,7 +12,7 @@ func _on_minigame_setup() -> void:
 	for i in range(active_seats.size()):
 		var seat: Dictionary = active_seats[i]
 		var seat_idx: int = int(seat["seat_index"])
-		_actors[seat_idx] = spawn_character_rig(seat, spawns[i])
+		_rigs[seat_idx] = spawn_character_rig(seat, spawns[i])
 		_movers[seat_idx] = TopdownMover.new()
 
 
@@ -23,7 +23,7 @@ func _on_minigame_start() -> void:
 func _on_minigame_tick(delta: float) -> void:
 	for seat in active_seats:
 		var seat_idx: int = int(seat["seat_index"])
-		var rig: CharacterRig = _actors.get(seat_idx)
+		var rig: CharacterRig = _rigs.get(seat_idx)
 		var mover: TopdownMover = _movers.get(seat_idx)
 		if rig and mover:
 			var move_vec := get_seat_move_vector(seat_idx)

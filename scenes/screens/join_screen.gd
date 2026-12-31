@@ -1,12 +1,13 @@
 extends Control
 ## Plate 02: Join screen.
 ## Top-down 8-slice pizza; every controller claims a slice with A.
-## Counts down in the center once >= 2 joined seats are all ready.
+## A joined player presses A again to ready up. Counts down in the center once 2 or more seats are all ready.
 
 const PIZZA_WHEEL_SCENE: PackedScene = preload("res://scenes/components/pizza_wheel.tscn")
 
 var _pizza: PizzaWheel
 var _ready_stamp: Label
+var _next_step: Label
 var _countdown_timer: float = 0.0
 var _counting_down: bool = false
 
@@ -21,27 +22,34 @@ func _ready() -> void:
 	add_child(heading)
 
 	_ready_stamp = Label.new()
-	_ready_stamp.position = Vector2(76, 570)
+	_ready_stamp.position = Vector2(76, 556)
 	_ready_stamp.rotation_degrees = -3.0
 	Palette.style_label(_ready_stamp, 76, Palette.RED)
 	_ready_stamp.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.PAPER, Palette.RED, 7, 12, 30, 6))
 	add_child(_ready_stamp)
 
+	_next_step = Label.new()
+	_next_step.position = Vector2(76, 690)
+	Palette.style_label(_next_step, 44, Palette.NAVY)
+	add_child(_next_step)
+
 	# These name the pad buttons handled in _physics_process, and work as buttons for a mouse.
 	var prompts := GridContainer.new()
 	prompts.columns = 2
-	prompts.position = Vector2(76, 760)
+	prompts.position = Vector2(76, 756)
 	prompts.add_theme_constant_override("h_separation", 44)
-	prompts.add_theme_constant_override("v_separation", 14)
+	prompts.add_theme_constant_override("v_separation", 8)
 	add_child(prompts)
+	prompts.add_child(PromptButton.new("A", "READY UP", _ready_up_with_mouse))
+	prompts.add_child(PromptButton.new("START", "CHARACTERS", _open_character_select))
 	prompts.add_child(PromptButton.new("X", "ADD BOT", SessionManager.add_bot_seat))
 	prompts.add_child(PromptButton.new("Y", "REMOVE BOT", _remove_player))
 	prompts.add_child(PromptButton.new("B", "BACK", SceneRouter.go_to.bind("title")))
-	prompts.add_child(PromptButton.new("START", "CHARACTERS", _open_character_select))
+	prompts.add_child(PromptButton.new("LB", "MATCH SETTINGS", _leave_for.bind("settings")))
 
 	var keys := Label.new()
 	keys.text = "ON A KEYBOARD, PRESS SPACE OR ENTER TO JOIN"
-	keys.position = Vector2(76, 930)
+	keys.position = Vector2(76, 944)
 	Palette.style_label(keys, 32, Palette.DARK_TEAL)
 	add_child(keys)
 
@@ -70,6 +78,9 @@ func _physics_process(delta: float) -> void:
 		var idx: int = int(seat["seat_index"])
 		if InputRouter.is_just_pressed(idx, "start"):
 			_open_character_select()
+			return
+		if InputRouter.is_just_pressed(idx, "lb"):
+			_leave_for("settings")
 			return
 		if InputRouter.is_just_pressed(idx, "x"):
 			SessionManager.add_bot_seat()
@@ -115,11 +126,24 @@ func _remove_player() -> void:
 		SessionManager.remove_last_bot()
 
 
+func _ready_up_with_mouse() -> void:
+	var seat_index: int = InputRouter.get_seat_for_device(InputRouter.last_confirm_device)
+	if seat_index == -1:
+		SessionManager.claim_seat_for_device(InputRouter.last_confirm_device)
+	else:
+		SessionManager.set_seat_ready(seat_index, not bool(SessionManager.seats[seat_index]["ready"]))
+
+
 func _open_character_select() -> void:
+	_leave_for("player_select")
+
+
+## Nobody stays ready while they are off this screen, or the countdown would be waiting when they return.
+func _leave_for(screen_key: String) -> void:
 	for s in SessionManager.get_claimed_seats():
 		if not bool(s["is_bot"]):
 			SessionManager.set_seat_ready(int(s["seat_index"]), false)
-	SceneRouter.go_to("player_select", "peel")
+	SceneRouter.go_to(screen_key, "peel")
 
 
 func _on_device_join_requested(device_id: int) -> void:
@@ -135,5 +159,11 @@ func _refresh_ui() -> void:
 	for s in claimed:
 		if bool(s["ready"]) and not InputRouter.get_waiting_seats().has(int(s["seat_index"])):
 			ready_count += 1
+	if claimed.size() < 2:
+		_next_step.text = "TWO PLAYERS, OR ADD A BOT"
+	elif ready_count < claimed.size():
+		_next_step.text = "EVERYONE PRESS A TO READY UP"
+	else:
+		_next_step.text = "HERE WE GO"
 	_ready_stamp.text = "%d/%d READY" % [ready_count, claimed.size()]
 	_pizza.refresh(SessionManager.seats, maxi(1, int(ceil(_countdown_timer))) if _counting_down else 0)
