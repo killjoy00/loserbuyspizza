@@ -31,16 +31,13 @@ var rumble_enabled: bool = true # Settings
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS # pads can still reconnect while the round is paused
-	# Godot 4.3's built-in menu directions only listen to pad 0, so P2 could not move in a menu they opened.
-	# Nor do they know WASD.
+	# Godot's built-in menu directions do not know WASD.
 	var wasd: Dictionary = {&"ui_up": KEY_W, &"ui_left": KEY_A, &"ui_down": KEY_S, &"ui_right": KEY_D}
 	for action: StringName in wasd:
-		for event in InputMap.action_get_events(action):
-			event.device = -1 # any pad
 		var key := InputEventKey.new()
 		key.keycode = wasd[action]
 		InputMap.action_add_event(action, key)
-	# And its ui_accept / ui_cancel have no joypad button.
+	# And ui_accept / ui_cancel have no joypad button.
 	_add_pad_button(&"ui_accept", JOY_BUTTON_A)
 	_add_pad_button(&"ui_cancel", JOY_BUTTON_B)
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)

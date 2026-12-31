@@ -72,6 +72,10 @@ func _ready() -> void:
 		grid.visible = not leavers.is_empty()
 		for seat_index: int in leavers:
 			_add_leave_button(grid, seat_index)
+		# Say who is beside whom, or Godot 4.8 goes from one of these to RESUME or QUIT.
+		for i in grid.get_child_count():
+			var beside: Node = grid.get_child(i ^ 1) if i ^ 1 < grid.get_child_count() else grid.get_child(i)
+			grid.get_child(i).set("focus_neighbor_left" if i % 2 else "focus_neighbor_right", grid.get_child(i).get_path_to(beside))
 	_add_button(box, "QUIT TO TITLE", _close_and_go.bind("title"))
 
 	# Stamp in, then hand over control
