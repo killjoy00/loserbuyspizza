@@ -44,11 +44,7 @@ var _seat_order: Array[int] = []
 var _players: Dictionary = {} # seat_idx -> dict
 var _arrows: Array[Dictionary] = [] # [{state: "FLYING"|"LODGED", owner, team, pos, dir, angle}]
 
-var _fx_layer: Node2D
-var _shake_timer: float = 0.0
-var _shake_offset: Vector2 = Vector2.ZERO
-var _bursts: Array[Dictionary] = []
-var _callouts: Array[Dictionary] = []
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
@@ -56,23 +52,18 @@ func _on_minigame_setup() -> void:
 	_elapsed = 0.0
 	_final_arrows_dropped = false
 	_team_scores = {0: 0, 1: 0}
-	_shake_timer = 0.0
-	_shake_offset = Vector2.ZERO
 	_seat_order.clear()
 	_players.clear()
 	_arrows.clear()
 	_pillars.clear()
-	_bursts.clear()
-	_callouts.clear()
 
 	for child in get_children():
 		child.queue_free()
 
 	z_index = ArenaController.Z_FLOOR
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = ArenaController.Z_EFFECTS
-	_fx_layer.draw.connect(_draw_fx)
-	add_child(_fx_layer)
+	_fx = GameFx.new(fx_rng)
+	_fx.draw.connect(_draw_fx)
+	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
@@ -131,7 +122,6 @@ func _on_minigame_setup() -> void:
 
 	_sync_rigs()
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_start() -> void:
@@ -141,7 +131,7 @@ func _on_minigame_start() -> void:
 
 func _on_minigame_tick(delta: float) -> void:
 	_elapsed += delta
-	_step_fx(delta)
+	_fx.step(delta)
 
 	var in_final: bool = _elapsed >= SKIRMISH_PHASE_DURATION
 	if in_final and not _final_arrows_dropped:
@@ -149,7 +139,7 @@ func _on_minigame_tick(delta: float) -> void:
 		var c: Vector2 = _arena_rect.get_center()
 		_arrows.append({"state": "LODGED", "owner": -1, "team": -1, "pos": c + Vector2(0.0, -70.0), "dir": Vector2.RIGHT, "angle": 0.0})
 		_arrows.append({"state": "LODGED", "owner": -1, "team": -1, "pos": c + Vector2(0.0, 70.0), "dir": Vector2.LEFT, "angle": PI})
-		_callouts.append({"pos": c, "text": "FINAL VOLLEY! 2X PINS", "color": Palette.RED, "age": 0.0, "max_age": 1.3})
+		_fx.callout(c, "FINAL VOLLEY! 2X PINS", Palette.RED, 1.3)
 
 	_step_players(delta)
 	_step_arrows(delta, in_final)
@@ -157,7 +147,6 @@ func _on_minigame_tick(delta: float) -> void:
 	_sync_rigs()
 
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -332,9 +321,9 @@ func _step_arrows(delta: float, in_final: bool) -> void:
 				_team_scores[ateam] = int(_team_scores[ateam]) + pts # even if the archer has left since
 				if _players.has(owner_idx):
 					add_seat_score(owner_idx, pts)
-				_shake_timer = 0.16
-				_bursts.append({"pos": p["pos"], "radius": 52.0, "age": 0.0, "max_age": 0.30, "color": Palette.MUSTARD})
-				_callouts.append({"pos": (p["pos"] as Vector2) - Vector2(0.0, 46.0), "text": "PINNED! +%d" % pts, "color": Palette.RED if ateam == 0 else Palette.DARK_TEAL, "age": 0.0, "max_age": 0.95})
+				_fx.shake(0.16, 6.0)
+				_fx.ring(p["pos"], 52.0, Palette.MUSTARD)
+				_fx.callout((p["pos"] as Vector2) - Vector2(0.0, 46.0), "PINNED! +%d" % pts, Palette.RED if ateam == 0 else Palette.DARK_TEAL)
 				break
 
 		if not hit_enemy:
@@ -361,10 +350,10 @@ func _check_rescues_and_pickups() -> void:
 				(t["rig"] as CharacterRig).trigger_squash(Vector2(0.84, 1.24))
 				if int(r["ammo"]) < MAX_ARROWS:
 					r["ammo"] = MAX_ARROWS
-					_callouts.append({"pos": (t["pos"] as Vector2) - Vector2(0.0, 44.0), "text": "RESCUED +ARROW!", "color": Palette.DARK_TEAL, "age": 0.0, "max_age": 0.95})
+					_fx.callout((t["pos"] as Vector2) - Vector2(0.0, 44.0), "RESCUED +ARROW!", Palette.DARK_TEAL)
 				else:
 					_arrows.append({"state": "LODGED", "owner": -1, "team": -1, "pos": t["pos"], "dir": Vector2.RIGHT, "angle": 0.0})
-					_callouts.append({"pos": (t["pos"] as Vector2) - Vector2(0.0, 44.0), "text": "RESCUED!", "color": Palette.DARK_TEAL, "age": 0.0, "max_age": 0.95})
+					_fx.callout((t["pos"] as Vector2) - Vector2(0.0, 44.0), "RESCUED!", Palette.DARK_TEAL)
 
 	# Pick up lodged arrows
 	var remaining_arrows: Array[Dictionary] = []
@@ -403,26 +392,11 @@ func _resolve_world_bounds(pos: Vector2, rad: float) -> Vector2:
 	return out
 
 
-func _step_fx(delta: float) -> void:
-	if _shake_timer > 0.0:
-		_shake_timer = maxf(0.0, _shake_timer - delta)
-		var mag: float = 6.0 * (_shake_timer / 0.16)
-		_shake_offset = Vector2(fx_rng.randf_range(-mag, mag), fx_rng.randf_range(-mag, mag))
-	else:
-		_shake_offset = Vector2.ZERO
-	for b in _bursts:
-		b["age"] = float(b["age"]) + delta
-	_bursts = _bursts.filter(func(b) -> bool: return float(b["age"]) < float(b["max_age"]))
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
-	_callouts = _callouts.filter(func(c) -> bool: return float(c["age"]) < float(c["max_age"]))
-
-
 func _sync_rigs() -> void:
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
 		var rig: CharacterRig = p["rig"]
-		var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+		var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 		rig.position = pos
 		rig.z_index = ArenaController.character_z(pos.y)
 		if float(p["invuln"]) > 0.0:
@@ -439,8 +413,8 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, vp), Palette.PAPER, true)
 
 	var outer: Rect2 = _arena_rect.grow(WALL_PAD)
-	outer.position += _shake_offset
-	var inner := Rect2(_arena_rect.position + _shake_offset, _arena_rect.size)
+	outer.position += _fx.shake_offset
+	var inner := Rect2(_arena_rect.position + _fx.shake_offset, _arena_rect.size)
 	draw_rect(outer, Palette.NAVY, true)
 	draw_rect(inner, Palette.PAPER, true)
 
@@ -452,7 +426,7 @@ func _draw() -> void:
 
 	# Cover pillars
 	for pr in _pillars:
-		var r := Rect2(pr.position + _shake_offset, pr.size)
+		var r := Rect2(pr.position + _fx.shake_offset, pr.size)
 		draw_rect(Rect2(r.position + Vector2(6.0, 6.0), r.size), Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.18), true)
 		draw_rect(r, Palette.LIGHT_TEAL, true)
 		draw_rect(r, Palette.NAVY, false, 4.5)
@@ -460,7 +434,7 @@ func _draw() -> void:
 	# Team rings & armed aim indicator underneath archers
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
-		var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+		var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 		var tcol: Color = Palette.RED if int(p["team"]) == 0 else Palette.DARK_TEAL
 		draw_arc(pos + Vector2(0.0, 36.0), 46.0, 0.0, TAU, 24, tcol, 5.5)
 		if int(p["state"]) == ArcherState.ACTIVE and int(p["ammo"]) > 0:
@@ -471,7 +445,7 @@ func _draw() -> void:
 
 	# Flying & lodged arrows
 	for a in _arrows:
-		var ap: Vector2 = (a["pos"] as Vector2) + _shake_offset
+		var ap: Vector2 = (a["pos"] as Vector2) + _fx.shake_offset
 		var dir: Vector2 = Vector2.from_angle(float(a["angle"]))
 		var col: Color = Palette.MUSTARD if str(a["state"]) == "LODGED" else (Palette.RED if int(a["team"]) == 0 else Palette.DARK_TEAL)
 		draw_line(ap - dir * 24.0, ap + dir * 24.0, Palette.NAVY, 8.0)
@@ -496,20 +470,7 @@ func _draw_fx() -> void:
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
 		if int(p["state"]) == ArcherState.PINNED:
-			var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+			var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 			var frac: float = clampf(float(p["pin_timer"]) / PIN_DURATION, 0.0, 1.0)
-			_fx_layer.draw_arc(pos, 58.0, -PI * 0.5, -PI * 0.5 + TAU * frac, 24, Palette.MUSTARD, 7.0)
-			_fx_layer.draw_string(font, pos + Vector2(-60.0, -106.0), "PINNED!", HORIZONTAL_ALIGNMENT_CENTER, 120.0, 26, Palette.RED)
-
-	for b in _bursts:
-		var t: float = clampf(float(b["age"]) / float(b["max_age"]), 0.0, 1.0)
-		var col: Color = b["color"]
-		col.a = 1.0 - t
-		_fx_layer.draw_arc(b["pos"], lerpf(12.0, float(b["radius"]) * 1.4, t), 0.0, TAU, 20, col, 5.0 * (1.0 - t))
-
-	for c in _callouts:
-		var t: float = clampf(float(c["age"]) / float(c["max_age"]), 0.0, 1.0)
-		var col: Color = c["color"]
-		col.a = 1.0 - smoothstep(0.6, 1.0, t)
-		var pos: Vector2 = (c["pos"] as Vector2) + Vector2(0.0, -44.0 * t)
-		_fx_layer.draw_string(font, pos - Vector2(95.0, 0.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, 190.0, 30, col)
+			_fx.draw_arc(pos, 58.0, -PI * 0.5, -PI * 0.5 + TAU * frac, 24, Palette.MUSTARD, 7.0)
+			_fx.draw_string(font, pos + Vector2(-60.0, -106.0), "PINNED!", HORIZONTAL_ALIGNMENT_CENTER, 120.0, 26, Palette.RED)

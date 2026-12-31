@@ -70,6 +70,7 @@ func _ready() -> void:
 	_search_input.add_theme_color_override("font_placeholder_color", Palette.NAVY.lerp(Palette.PAPER, 0.45))
 	_search_input.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.PAPER, Palette.NAVY, 3, 2, 18, 6))
 	_search_input.add_theme_stylebox_override("focus", Palette.make_flat_box(Palette.PAPER, Palette.RED, 5, 2, 18, 6))
+	_search_input.focus_entered.connect(_search_input.edit) # otherwise you must press Enter first, and WASD moves away
 	_search_input.text_changed.connect(func(_t: String) -> void: _rebuild_list())
 	filters.add_child(_search_input)
 

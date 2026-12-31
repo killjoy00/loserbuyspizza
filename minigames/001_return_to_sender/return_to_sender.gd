@@ -52,33 +52,23 @@ var _seat_order: Array[int] = []
 var _players: Dictionary = {} # seat_idx -> dict
 var _discs: Dictionary = {} # seat_idx -> dict
 
-var _fx_layer: Node2D
-var _shake_timer: float = 0.0
-var _shake_offset: Vector2 = Vector2.ZERO
-var _bursts: Array[Dictionary] = []
-var _callouts: Array[Dictionary] = []
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
 	fx_rng.seed = rng_seed ^ 0x001D15C
 	_elapsed = 0.0
-	_shake_timer = 0.0
-	_shake_offset = Vector2.ZERO
 	_seat_order.clear()
 	_players.clear()
 	_discs.clear()
 	_posts.clear()
-	_bursts.clear()
-	_callouts.clear()
 
 	for child in get_children():
 		child.queue_free()
 
 	z_index = ArenaController.Z_FLOOR
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = ArenaController.Z_EFFECTS
-	_fx_layer.draw.connect(_draw_fx)
-	add_child(_fx_layer)
+	_fx = GameFx.new(fx_rng)
+	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
@@ -127,7 +117,6 @@ func _on_minigame_setup() -> void:
 
 	_sync_rigs()
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_seat_leaving(seat_index: int) -> void:
@@ -140,7 +129,7 @@ func _on_minigame_start() -> void:
 
 func _on_minigame_tick(delta: float) -> void:
 	_elapsed += delta
-	_step_fx(delta)
+	_fx.step(delta)
 
 	var in_overdrive: bool = _elapsed >= CLASH_PHASE_DURATION
 	_step_players(delta, in_overdrive)
@@ -148,7 +137,6 @@ func _on_minigame_tick(delta: float) -> void:
 	_sync_rigs()
 
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -355,9 +343,9 @@ func _step_discs(delta: float, in_overdrive: bool) -> void:
 
 					add_seat_score(sidx, ko_pts)
 					(owner["rig"] as CharacterRig).trigger_squash(Vector2(0.84, 1.24))
-					_shake_timer = 0.16
-					_bursts.append({"pos": victim["pos"], "radius": 58.0, "age": 0.0, "max_age": 0.30, "color": Palette.RED})
-					_callouts.append({"pos": (victim["pos"] as Vector2) - Vector2(0.0, 36.0), "text": "P%d +%d!" % [sidx + 1, ko_pts], "color": Palette.RED, "age": 0.0, "max_age": 0.95})
+					_fx.shake(0.16)
+					_fx.ring(victim["pos"], 58.0, Palette.RED)
+					_fx.callout((victim["pos"] as Vector2) - Vector2(0.0, 36.0), "P%d +%d!" % [sidx + 1, ko_pts], Palette.RED)
 
 			disc["pos"] = next_pos
 			if next_pos.distance_to(target) <= PLAYER_RADIUS:
@@ -411,21 +399,6 @@ func _dist_point_seg(pt: Vector2, a: Vector2, b: Vector2) -> float:
 	return pt.distance_to(a + ab * t)
 
 
-func _step_fx(delta: float) -> void:
-	if _shake_timer > 0.0:
-		_shake_timer = maxf(0.0, _shake_timer - delta)
-		var mag: float = 6.5 * (_shake_timer / 0.16)
-		_shake_offset = Vector2(fx_rng.randf_range(-mag, mag), fx_rng.randf_range(-mag, mag))
-	else:
-		_shake_offset = Vector2.ZERO
-	for b in _bursts:
-		b["age"] = float(b["age"]) + delta
-	_bursts = _bursts.filter(func(b) -> bool: return float(b["age"]) < float(b["max_age"]))
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
-	_callouts = _callouts.filter(func(c) -> bool: return float(c["age"]) < float(c["max_age"]))
-
-
 func _sync_rigs() -> void:
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
@@ -434,7 +407,7 @@ func _sync_rigs() -> void:
 			rig.visible = false
 			continue
 		rig.visible = true
-		var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+		var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 		rig.position = pos
 		rig.z_index = ArenaController.character_z(pos.y)
 		rig.modulate = Color(1.0, 1.0, 1.0, 0.80) if float(p["shield"]) > 0.0 else Color.WHITE
@@ -448,8 +421,8 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, vp), Palette.PAPER, true)
 
 	var outer: Rect2 = _arena_rect.grow(WALL_PAD)
-	outer.position += _shake_offset
-	var inner := Rect2(_arena_rect.position + _shake_offset, _arena_rect.size)
+	outer.position += _fx.shake_offset
+	var inner := Rect2(_arena_rect.position + _fx.shake_offset, _arena_rect.size)
 	draw_rect(outer, Palette.NAVY, true)
 	draw_rect(inner, Palette.PAPER, true)
 
@@ -460,7 +433,7 @@ func _draw() -> void:
 
 	# Midfield bumper posts
 	for post in _posts:
-		var pp: Vector2 = post + _shake_offset
+		var pp: Vector2 = post + _fx.shake_offset
 		draw_circle(pp + Vector2(4.0, 4.0), POST_RADIUS, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.16))
 		draw_circle(pp, POST_RADIUS, Palette.LIGHT_TEAL)
 		draw_arc(pp, POST_RADIUS, 0.0, TAU, 24, Palette.NAVY, 4.5)
@@ -472,8 +445,8 @@ func _draw() -> void:
 		if int(owner["state"]) != PlayerState.ACTIVE:
 			continue
 		var dst: int = int(disc["state"])
-		var dpos: Vector2 = (disc["pos"] as Vector2) + _shake_offset
-		var opos: Vector2 = (owner["pos"] as Vector2) + _shake_offset
+		var dpos: Vector2 = (disc["pos"] as Vector2) + _fx.shake_offset
+		var opos: Vector2 = (owner["pos"] as Vector2) + _fx.shake_offset
 		var col: Color = disc["color"]
 
 		if dst == DiscState.TELEGRAPH:
@@ -504,18 +477,3 @@ func _draw() -> void:
 		draw_string(font, Vector2(pill.position.x, pill.position.y + 31.0), "OVERDRIVE! 2X KO", HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 26, Palette.PAPER)
 
 	draw_rect(inner, Palette.NAVY, false, 4.0)
-
-
-func _draw_fx() -> void:
-	var font: Font = Palette.get_display_font()
-	for b in _bursts:
-		var t: float = clampf(float(b["age"]) / float(b["max_age"]), 0.0, 1.0)
-		var col: Color = b["color"]
-		col.a = 1.0 - t
-		_fx_layer.draw_arc(b["pos"], lerpf(12.0, float(b["radius"]) * 1.4, t), 0.0, TAU, 20, col, 5.0 * (1.0 - t))
-	for c in _callouts:
-		var t: float = clampf(float(c["age"]) / float(c["max_age"]), 0.0, 1.0)
-		var col: Color = c["color"]
-		col.a = 1.0 - smoothstep(0.6, 1.0, t)
-		var pos: Vector2 = (c["pos"] as Vector2) + Vector2(0.0, -44.0 * t)
-		_fx_layer.draw_string(font, pos - Vector2(80.0, 0.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, 160.0, 34, col)

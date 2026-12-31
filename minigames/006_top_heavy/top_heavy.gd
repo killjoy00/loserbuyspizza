@@ -47,8 +47,7 @@ var _bays: Array[Dictionary] = []
 var _seat_order: Array[int] = []
 var _rigs: Dictionary = {} # seat_idx -> mini CharacterRig portrait in bay header
 
-var _fx_layer: Node2D
-var _callouts: Array[Dictionary] = []
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
@@ -57,17 +56,14 @@ func _on_minigame_setup() -> void:
 	_piece_queue.clear()
 	_bays.clear()
 	_seat_order.clear()
-	_callouts.clear()
 
 	for child in get_children():
 		child.queue_free()
 	_rigs.clear()
 
 	z_index = ArenaController.Z_FLOOR
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = ArenaController.Z_EFFECTS
-	_fx_layer.draw.connect(_draw_fx)
-	add_child(_fx_layer)
+	_fx = GameFx.new(fx_rng)
+	add_child(_fx)
 
 	# Shared seeded furniture piece sequence so every bay gets identical pieces
 	for _i in range(120):
@@ -129,7 +125,7 @@ func _on_minigame_setup() -> void:
 			rig.z_index = ArenaController.Z_FOREGROUND
 			var rx: float = rect.position.x + (34.0 if m_i == 0 else rect.size.x - 34.0)
 			rig.position = Vector2(rx, rect.position.y + 62.0)
-			rig.configure(str(seat.get("character_id", "bolt")), sidx, true, 0.34)
+			rig.configure(str(seat.get("character_id", "bolt")), sidx, false, 0.34) # the job plate beside it says who this is
 			_rigs[sidx] = rig
 
 		var bay := {
@@ -158,7 +154,6 @@ func _on_minigame_setup() -> void:
 		_bays.append(bay)
 
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_seat_leaving(seat_index: int) -> void:
@@ -184,7 +179,7 @@ func _on_minigame_start() -> void:
 
 func _on_minigame_tick(delta: float) -> void:
 	_elapsed += delta
-	_step_fx(delta)
+	_fx.step(delta)
 
 	var in_gust: bool = _elapsed >= MAIN_STACK_DURATION
 	var gust_force: float = sin(_elapsed * 1.9) * WIND_TORQUE if in_gust else 0.0
@@ -193,7 +188,6 @@ func _on_minigame_tick(delta: float) -> void:
 		_step_bay(bay, delta, in_gust, gust_force)
 
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -322,7 +316,7 @@ func _step_bay(bay: Dictionary, delta: float, in_gust: bool, gust_force: float) 
 				bay["tilt_vel"] = float(bay["tilt_vel"]) + (off_x / maxf(24.0, support_w)) * 18.0
 				_update_bay_scores(bay)
 			else:
-				_callouts.append({"pos": Vector2(float(falling["x"]), landing_y - 20.0), "text": "MISS!", "color": Palette.RED, "age": 0.0, "max_age": 0.85})
+				_fx.callout(Vector2(float(falling["x"]), landing_y - 20.0), "MISS!", Palette.RED, 0.85)
 
 			bay["falling_piece"] = {}
 			bay["drops_since_swap"] = int(bay["drops_since_swap"]) + 1
@@ -353,7 +347,7 @@ func _step_bay(bay: Dictionary, delta: float, in_gust: bool, gust_force: float) 
 			bay["tilt_deg"] = 0.0
 			bay["tilt_vel"] = 0.0
 			_update_bay_scores(bay)
-			_callouts.append({"pos": Vector2(cart_x, rect.get_center().y), "text": "TOPPLED!", "color": Palette.RED, "age": 0.0, "max_age": 1.0})
+			_fx.callout(Vector2(cart_x, rect.get_center().y), "TOPPLED!", Palette.RED, 1.0)
 	else:
 		bay["tilt_deg"] = lerpf(float(bay["tilt_deg"]), 0.0, clampf(5.0 * delta, 0.0, 1.0))
 		bay["tilt_vel"] = 0.0
@@ -453,12 +447,6 @@ func _block_color(cidx: int) -> Color:
 			return Palette.MUSTARD
 		_:
 			return Palette.DARK_TEAL
-
-
-func _step_fx(delta: float) -> void:
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
-	_callouts = _callouts.filter(func(c) -> bool: return float(c["age"]) < float(c["max_age"]))
 
 
 func _draw() -> void:
@@ -566,15 +554,5 @@ func _draw_furniture_block(center: Vector2, w: float, h: float, cidx: int, label
 	draw_rect(box, Palette.NAVY, false, 3.5)
 	if w >= 46.0 and h >= 28.0:
 		var fg: Color = Palette.NAVY if (cidx % 4 == 2) else Palette.PAPER
-		draw_string(font, Vector2(box.position.x, 7.0), label_txt, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 18, fg)
+		draw_string(font, Vector2(box.position.x, 7.0), label_txt, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 20, fg)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func _draw_fx() -> void:
-	var font: Font = Palette.get_display_font()
-	for c in _callouts:
-		var t: float = clampf(float(c["age"]) / float(c["max_age"]), 0.0, 1.0)
-		var col: Color = c["color"]
-		col.a = 1.0 - smoothstep(0.6, 1.0, t)
-		var pos: Vector2 = (c["pos"] as Vector2) + Vector2(0.0, -40.0 * t)
-		_fx_layer.draw_string(font, pos - Vector2(85.0, 0.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, 170.0, 32, col)

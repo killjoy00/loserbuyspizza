@@ -13,6 +13,9 @@ const DRAWN_HEIGHT: Dictionary = {
 	"cube": 113.0, "sphere": 120.0, "pyramid": 129.0, "diamond": 131.0, "star": 135.0, "hexagon": 118.0,
 	"half_dome": 119.0, "octagon": 109.0, "open_ring": 118.0, "cylinder": 121.0, "plus": 117.0, "crescent": 119.0,
 }
+const TAG_TIP_Y: float = -66.0
+const TAG_TEXT_SIZE: int = 22
+const MIN_TAG_SCALE: float = 0.91 # a small character keeps a tag that can be read on a Steam Deck
 
 @export var character_id: String = "bolt"
 @export var seat_index: int = -1
@@ -50,10 +53,14 @@ func trigger_squash(amount: Vector2) -> void:
 	_squash = amount
 
 
+func get_tag_scale() -> float:
+	return maxf(visual_scale * NEUTRAL_HEIGHT / float(DRAWN_HEIGHT.get(_data.shape, 120.0)), MIN_TAG_SCALE)
+
+
 ## Local y of the seat tag's top edge, for anything that sits on it. It differs per character.
 func get_tag_top() -> float:
 	var s: float = visual_scale * NEUTRAL_HEIGHT / float(DRAWN_HEIGHT.get(_data.shape, 120.0))
-	return FEET_Y * (visual_scale - s) - 107.0 * s
+	return FEET_Y * (visual_scale - s) + TAG_TIP_Y * s - 41.0 * get_tag_scale()
 
 
 func _process(delta: float) -> void:
@@ -110,7 +117,8 @@ func _draw() -> void:
 		_draw_held_slice(Vector2(50.0, -8.0))
 
 	# Seat pointer tag (P1-P8) drawn un-squashed above head. get_tag_top() relies on this transform.
-	draw_set_transform(Vector2(0.0, ground), 0.0, Vector2(s, s))
+	var tag_scale: float = get_tag_scale()
+	draw_set_transform(Vector2(0.0, ground + TAG_TIP_Y * (s - tag_scale)), 0.0, Vector2(tag_scale, tag_scale))
 	if show_seat_tag and seat_index >= 0:
 		_draw_seat_tag(body_col, _data.get_contrast_color())
 
@@ -253,12 +261,12 @@ func _draw_seat_tag(bg_col: Color, txt_col: Color) -> void:
 	draw_rect(tag_rect.grow(3.0), Palette.PAPER, true)
 	draw_rect(tag_rect, bg_col, true)
 	draw_rect(tag_rect, Palette.NAVY, false, 3.0)
-	var pointer := PackedVector2Array([Vector2(-7, -76), Vector2(7, -76), Vector2(0, -66)])
+	var pointer := PackedVector2Array([Vector2(-7, -76), Vector2(7, -76), Vector2(0, TAG_TIP_Y)])
 	draw_colored_polygon(pointer, bg_col)
-	draw_polyline(PackedVector2Array([Vector2(-7, -76), Vector2(0, -66), Vector2(7, -76)]), Palette.NAVY, 3.0)
+	draw_polyline(PackedVector2Array([Vector2(-7, -76), Vector2(0, TAG_TIP_Y), Vector2(7, -76)]), Palette.NAVY, 3.0)
 	var font := Palette.get_display_font()
 	var label := "P%d" % (seat_index + 1)
-	draw_string(font, Vector2(-26, -82), label, HORIZONTAL_ALIGNMENT_CENTER, 52.0, 22, txt_col)
+	draw_string(font, Vector2(-26, -82), label, HORIZONTAL_ALIGNMENT_CENTER, 52.0, TAG_TEXT_SIZE, txt_col)
 
 
 func draw_ellipse_approx(center: Vector2, radii: Vector2, col: Color) -> void:

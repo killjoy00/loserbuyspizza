@@ -55,9 +55,7 @@ var _flag_pos: Vector2 = Vector2.ZERO
 var _seat_order: Array[int] = []
 var _players: Dictionary = {} # seat_idx -> dict
 
-var _fx_layer: Node2D
-var _bursts: Array[Dictionary] = []
-var _callouts: Array[Dictionary] = []
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
@@ -71,17 +69,13 @@ func _on_minigame_setup() -> void:
 	_players.clear()
 	_platforms.clear()
 	_flag_perches.clear()
-	_bursts.clear()
-	_callouts.clear()
 
 	for child in get_children():
 		child.queue_free()
 
 	z_index = ArenaController.Z_FLOOR
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = ArenaController.Z_EFFECTS
-	_fx_layer.draw.connect(_draw_fx)
-	add_child(_fx_layer)
+	_fx = GameFx.new(fx_rng)
+	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
@@ -155,7 +149,6 @@ func _on_minigame_setup() -> void:
 
 	_sync_rigs()
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_start() -> void:
@@ -165,7 +158,7 @@ func _on_minigame_start() -> void:
 
 func _on_minigame_tick(delta: float) -> void:
 	_elapsed += delta
-	_step_fx(delta)
+	_fx.step(delta)
 
 	var in_final: bool = _elapsed >= CLIMB_PHASE_DURATION
 	_step_color_sweep(delta, in_final)
@@ -174,7 +167,6 @@ func _on_minigame_tick(delta: float) -> void:
 	_sync_rigs()
 
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -331,9 +323,9 @@ func _check_flag_captures(in_final: bool) -> void:
 	for sidx in winners:
 		add_seat_score(sidx, pts)
 		(_players[sidx]["rig"] as CharacterRig).trigger_squash(Vector2(0.84, 1.24))
-		_callouts.append({"pos": _flag_pos - Vector2(0.0, 20.0), "text": "P%d +%d!" % [sidx + 1, pts], "color": Palette.DARK_TEAL, "age": 0.0, "max_age": 1.0})
+		_fx.callout(_flag_pos - Vector2(0.0, 20.0), "P%d +%d!" % [sidx + 1, pts], Palette.DARK_TEAL, 1.0)
 
-	_bursts.append({"pos": _flag_pos, "radius": 62.0, "age": 0.0, "max_age": 0.34, "color": Palette.MUSTARD})
+	_fx.ring(_flag_pos, 62.0, Palette.MUSTARD, 0.34)
 	_flag_perch_idx = (_flag_perch_idx + rng.randi_range(1, _flag_perches.size() - 1)) % _flag_perches.size()
 	_flag_pos = _flag_perches[_flag_perch_idx]
 
@@ -346,15 +338,6 @@ func _color_for_id(cid: int) -> Color:
 			return Palette.DARK_TEAL
 		_:
 			return Palette.MUSTARD
-
-
-func _step_fx(delta: float) -> void:
-	for b in _bursts:
-		b["age"] = float(b["age"]) + delta
-	_bursts = _bursts.filter(func(b) -> bool: return float(b["age"]) < float(b["max_age"]))
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
-	_callouts = _callouts.filter(func(c) -> bool: return float(c["age"]) < float(c["max_age"]))
 
 
 func _sync_rigs() -> void:
@@ -449,18 +432,3 @@ func _draw_platform_pattern(r: Rect2, cid: int) -> void:
 			var cy: float = r.get_center().y
 			draw_polyline(PackedVector2Array([Vector2(x - 8.0, cy + 5.0), Vector2(x, cy - 5.0), Vector2(x + 8.0, cy + 5.0)]), ink, 3.0)
 			x += 28.0
-
-
-func _draw_fx() -> void:
-	var font: Font = Palette.get_display_font()
-	for b in _bursts:
-		var t: float = clampf(float(b["age"]) / float(b["max_age"]), 0.0, 1.0)
-		var col: Color = b["color"]
-		col.a = 1.0 - t
-		_fx_layer.draw_arc(b["pos"], lerpf(14.0, float(b["radius"]) * 1.4, t), 0.0, TAU, 24, col, 5.0 * (1.0 - t))
-	for c in _callouts:
-		var t: float = clampf(float(c["age"]) / float(c["max_age"]), 0.0, 1.0)
-		var col: Color = c["color"]
-		col.a = 1.0 - smoothstep(0.6, 1.0, t)
-		var pos: Vector2 = (c["pos"] as Vector2) + Vector2(0.0, -44.0 * t)
-		_fx_layer.draw_string(font, pos - Vector2(85.0, 0.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, 170.0, 34, col)

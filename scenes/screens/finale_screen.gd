@@ -51,7 +51,7 @@ func _ready() -> void:
 		rig.configure(str(w["character_id"]), int(w["seat_index"]), false, 1.6 if roomy else 1.15)
 		rig.set_pose("win")
 		rig.holds_slice = true
-		_add_award(rig.position + Vector2(0, 116 if roomy else 82), awards[int(w["seat_index"])], step.x - 9.0, 1.3 if roomy else 1.0)
+		_add_award(rig.position + Vector2(0, 116 if roomy else 82), awards[int(w["seat_index"])], step.x - 24.0, 1.3 if roomy else 1.0)
 
 	# Loser on the right holding the unrolling bill, or tied losers spread along it
 	if losers.size() == 1:

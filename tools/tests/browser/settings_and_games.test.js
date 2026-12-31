@@ -1,0 +1,54 @@
+// Match settings from the lobby, and choosing which games are in the mix.
+require('./harness')(async t => {
+  await t.open(2);
+  await t.pad(1, 'A');
+  await t.see('lobby', /^ST join/);
+  await t.wait(500);
+  await t.pad(1, 'A');
+  await t.pad(2, 'A', 'A');
+  await t.see('P2 is ready, P1 is not', /seats=P1-,P2\+/);
+
+  await t.pad(1, 'LB');
+  await t.see('LB opens the settings', /^ST settings/);
+  await t.wait(400);
+  await t.pad(1, 'DOWN', 'DOWN', 'A');
+  await t.see('wait for one player on the instructions', / wait=1 /);
+  await t.pad(1, 'DOWN', 'A');
+  await t.see('loser picks off', / picks=false /);
+  await t.pad(1, 'A', 'DOWN', 'A');
+  await t.see('the game list opens', /^ST game_pool focus=EVERYTHING/);
+  await t.wait(400);
+  const all = '1, 3, 4, 5, 6, 7, 8, 9, 12, 58, 59, 61, 62, 63, 97, 98';
+  await t.pad(1, 'RIGHT', 'A');
+  await t.see('NO TRIVIA', / off=\[62\] /);
+  await t.pad(1, 'RIGHT', 'A');
+  await t.see('NO TEAMS', / off=\[3, 6, 7, 12\] /);
+  await t.pad(1, 'RIGHT', 'A');
+  await t.see('QUICK ONES', / off=\[1, 3, 4, 6, 7, 8, 9, 12\] /);
+  await t.pad(1, 'RIGHT', 'A');
+  await t.see('NOTHING', new RegExp(` off=\\[${all}\\] `));
+  await t.pad(1, 'DOWN', 'A');
+  await t.see('one game switched back on', new RegExp(` off=\\[(?!${all}\\])[^\\]]+\\] `));
+  const off = t.last.match(/ off=\[([^\]]*)\]/)[1];
+  const only = all.split(', ').filter(game => !off.split(', ').includes(game));
+  await t.record(only.length === 1, `exactly one game is on, not ${only}`);
+  await t.pad(1, 'B');
+  await t.see('B returns to the settings', /^ST settings/);
+  await t.wait(400);
+  await t.pad(1, 'DOWN', 'DOWN', 'DOWN', 'DOWN', 'DOWN', 'A');
+  await t.see('house rule: double speed', / rule=double_speed /);
+  await t.pad(1, 'DOWN', 'A');
+  await t.see('hard bots', / bots=hard /);
+  await t.pad(1, 'B');
+  await t.see('B returns to the lobby with the seats kept and nobody ready', /^ST join.*seats=P1-,P2- /);
+  await t.wait(500);
+
+  await t.allPress([1, 2], 'A');
+  await t.see('the match uses the settings', /^ST gameplay.*ROUND.* bots=hard/, 9000);
+  await t.see('and only the game that is on', new RegExp(` game=${only[0]} `));
+  await t.wait(700);
+  await t.pad(2, 'A');
+  await t.see('any one player starts the round', / run=true/);
+  await t.open(2);
+  await t.see('all of it survives a reload', new RegExp(` wait=1 picks=true off=\\[${off}\\] rule=double_speed bots=hard `));
+});

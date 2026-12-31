@@ -1,0 +1,44 @@
+name: Set up Godot
+description: Puts `godot` on the PATH, with the export templates you name. This is the only place CI's Godot version is set.
+
+inputs:
+  templates:
+    description: Space-separated file names from the export templates archive, such as web_nothreads_release.zip
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - id: version
+      shell: bash
+      run: echo "version=4.8-stable" >> "$GITHUB_OUTPUT"
+
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/godot-ci
+          ~/.local/share/godot/export_templates
+        key: godot-${{ steps.version.outputs.version }}-${{ inputs.templates }}
+
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+        TEMPLATES: ${{ inputs.templates }}
+      run: |
+        base="https://github.com/godotengine/godot/releases/download/$VERSION"
+        curl -sSfL --retry 3 -o /tmp/godot.zip "$base/Godot_v${VERSION}_linux.x86_64.zip"
+        mkdir -p ~/godot-ci
+        unzip -q /tmp/godot.zip -d /tmp/godot
+        mv "/tmp/godot/Godot_v${VERSION}_linux.x86_64" ~/godot-ci/godot
+        if [ -n "$TEMPLATES" ]; then
+          curl -sSfL --retry 3 -o /tmp/templates.tpz "$base/Godot_v${VERSION}_export_templates.tpz"
+          to=~/.local/share/godot/export_templates/${VERSION/-/.}
+          mkdir -p "$to"
+          for file in version.txt $TEMPLATES; do unzip -qj /tmp/templates.tpz "templates/$file" -d "$to"; done
+          rm /tmp/templates.tpz
+        fi
+
+    - shell: bash
+      run: echo "$HOME/godot-ci" >> "$GITHUB_PATH"

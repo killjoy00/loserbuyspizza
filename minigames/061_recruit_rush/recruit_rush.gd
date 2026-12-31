@@ -56,11 +56,7 @@ var _bullets: Array[Dictionary] = [] # [{owner, pos, col, power}]
 var _gates: Array[Dictionary] = [] # [{lane, pos, hp, max_hp, bonus, dmg_by_seat}]
 var _barrels: Array[Dictionary] = [] # [{lane, pos, kind, hp, max_hp, dmg_by_seat}]
 
-var _fx_layer: Node2D
-var _shake_timer: float = 0.0
-var _shake_offset: Vector2 = Vector2.ZERO
-var _bursts: Array[Dictionary] = []
-var _callouts: Array[Dictionary] = []
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
@@ -72,24 +68,19 @@ func _on_minigame_setup() -> void:
 	_boss_active = false
 	_boss_dir = 1.0
 	_boss_flash = 0.0
-	_shake_timer = 0.0
-	_shake_offset = Vector2.ZERO
 	_seat_order.clear()
 	_players.clear()
 	_bullets.clear()
 	_gates.clear()
 	_barrels.clear()
-	_bursts.clear()
-	_callouts.clear()
 
 	for child in get_children():
 		child.queue_free()
 
 	z_index = ArenaController.Z_FLOOR
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = ArenaController.Z_EFFECTS
-	_fx_layer.draw.connect(_draw_fx)
-	add_child(_fx_layer)
+	_fx = GameFx.new(fx_rng)
+	_fx.draw.connect(_draw_fx)
+	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
@@ -134,7 +125,6 @@ func _on_minigame_setup() -> void:
 
 	_sync_rigs()
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_seat_leaving(seat_index: int) -> void:
@@ -150,7 +140,7 @@ func _on_minigame_tick(delta: float) -> void:
 	_elapsed += delta
 	_scroll_offset = fposmod(_scroll_offset + SCROLL_SPEED * delta, 84.0)
 	_boss_flash = maxf(0.0, _boss_flash - delta * 4.0)
-	_step_fx(delta)
+	_fx.step(delta)
 
 	if not _boss_active and _elapsed >= GATE_PHASE_DURATION:
 		_enter_boss_phase()
@@ -169,7 +159,6 @@ func _on_minigame_tick(delta: float) -> void:
 	_sync_rigs()
 
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -185,8 +174,8 @@ func _enter_boss_phase() -> void:
 	_gates.clear()
 	_barrels.clear()
 	_boss_pos = Vector2(_road_rect.get_center().x, _road_rect.position.y + 104.0)
-	_shake_timer = 0.25
-	_callouts.append({"pos": _boss_pos + Vector2(0.0, 60.0), "text": "BOSS ARRIVES!", "color": Palette.RED, "age": 0.0, "max_age": 1.3})
+	_fx.shake(0.25, 6.0)
+	_fx.callout(_boss_pos + Vector2(0.0, 60.0), "BOSS ARRIVES!", Palette.RED, 1.3)
 	for seat_idx in _seat_order:
 		set_seat_score(seat_idx, 0)
 
@@ -350,8 +339,8 @@ func _step_gates_and_barrels(delta: float) -> void:
 					if not _boss_active:
 						set_seat_score(seat_idx, new_sq)
 					(p["rig"] as CharacterRig).trigger_squash(Vector2(1.26, 0.74))
-					_bursts.append({"pos": bpos, "radius": 46.0, "age": 0.0, "max_age": 0.28, "color": Palette.RED})
-					_callouts.append({"pos": bpos - Vector2(0.0, 20.0), "text": "-3!", "color": Palette.RED, "age": 0.0, "max_age": 0.8})
+					_fx.ring(bpos, 46.0, Palette.RED, 0.28)
+					_fx.callout(bpos - Vector2(0.0, 20.0), "-3!", Palette.RED, 0.8)
 					consumed = true
 					break
 		if not consumed and bpos.y < _road_rect.end.y + 40.0 and float(b["hp"]) > 0.0:
@@ -380,7 +369,7 @@ func _step_bullets(delta: float) -> void:
 				_players[owner_idx]["boss_damage"] = int(_players[owner_idx]["boss_damage"]) + dmg_pts
 				set_seat_score(owner_idx, int(_players[owner_idx]["boss_damage"]))
 				if is_weak:
-					_bursts.append({"pos": bpos, "radius": 20.0, "age": 0.0, "max_age": 0.16, "color": Palette.MUSTARD})
+					_fx.ring(bpos, 20.0, Palette.MUSTARD, 0.16)
 		else:
 			for g in _gates:
 				if float(g["hp"]) <= 0.0:
@@ -397,8 +386,8 @@ func _step_bullets(delta: float) -> void:
 						_players[winner]["squad"] = new_sq
 						set_seat_score(winner, new_sq)
 						(_players[winner]["rig"] as CharacterRig).trigger_squash(Vector2(0.84, 1.24))
-						_bursts.append({"pos": g["pos"], "radius": 58.0, "age": 0.0, "max_age": 0.30, "color": Palette.DARK_TEAL})
-						_callouts.append({"pos": g["pos"], "text": "P%d +%d!" % [winner + 1, int(g["bonus"])], "color": Palette.DARK_TEAL, "age": 0.0, "max_age": 0.95})
+						_fx.ring(g["pos"], 58.0, Palette.DARK_TEAL)
+						_fx.callout(g["pos"], "P%d +%d!" % [winner + 1, int(g["bonus"])], Palette.DARK_TEAL)
 					break
 			if not hit:
 				for b in _barrels:
@@ -413,8 +402,8 @@ func _step_bullets(delta: float) -> void:
 							var winner: int = _top_damager(dmap, owner_idx)
 							_players[winner]["weapon_tier"] = mini(3, int(_players[winner]["weapon_tier"]) + 1)
 							(_players[winner]["rig"] as CharacterRig).trigger_squash(Vector2(0.84, 1.24))
-							_bursts.append({"pos": b["pos"], "radius": 52.0, "age": 0.0, "max_age": 0.30, "color": Palette.MUSTARD})
-							_callouts.append({"pos": b["pos"], "text": "P%d 2X RATE!" % (winner + 1), "color": Palette.MUSTARD, "age": 0.0, "max_age": 1.0})
+							_fx.ring(b["pos"], 52.0, Palette.MUSTARD)
+							_fx.callout(b["pos"], "P%d 2X RATE!" % (winner + 1), Palette.MUSTARD, 1.0)
 						break
 
 		if not hit:
@@ -437,26 +426,11 @@ func _lane_center_x(lane: int) -> float:
 	return _road_rect.position.x + (float(lane) + 0.5) * LANE_WIDTH
 
 
-func _step_fx(delta: float) -> void:
-	if _shake_timer > 0.0:
-		_shake_timer = maxf(0.0, _shake_timer - delta)
-		var mag: float = 6.0 * (_shake_timer / 0.25)
-		_shake_offset = Vector2(fx_rng.randf_range(-mag, mag), fx_rng.randf_range(-mag, mag))
-	else:
-		_shake_offset = Vector2.ZERO
-	for b in _bursts:
-		b["age"] = float(b["age"]) + delta
-	_bursts = _bursts.filter(func(b) -> bool: return float(b["age"]) < float(b["max_age"]))
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
-	_callouts = _callouts.filter(func(c) -> bool: return float(c["age"]) < float(c["max_age"]))
-
-
 func _sync_rigs() -> void:
 	for seat_idx in _seat_order:
 		var p: Dictionary = _players[seat_idx]
 		var rig: CharacterRig = p["rig"]
-		var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+		var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 		rig.position = pos
 		rig.z_index = ArenaController.character_z(pos.y)
 
@@ -468,7 +442,7 @@ func _draw() -> void:
 	var font: Font = Palette.get_display_font()
 	draw_rect(Rect2(Vector2.ZERO, vp), Palette.PAPER, true)
 
-	var road := Rect2(_road_rect.position + _shake_offset, _road_rect.size)
+	var road := Rect2(_road_rect.position + _fx.shake_offset, _road_rect.size)
 	var shoulder_l := Rect2(Vector2(road.position.x - SHOULDER_WIDTH, road.position.y), Vector2(SHOULDER_WIDTH, road.size.y))
 	var shoulder_r := Rect2(Vector2(road.end.x, road.position.y), Vector2(SHOULDER_WIDTH, road.size.y))
 	draw_rect(shoulder_l, Palette.DARK_TEAL, true)
@@ -488,7 +462,7 @@ func _draw() -> void:
 
 	# Squad Gates
 	for g in _gates:
-		var gp: Vector2 = (g["pos"] as Vector2) + _shake_offset
+		var gp: Vector2 = (g["pos"] as Vector2) + _fx.shake_offset
 		var gr := Rect2(gp - Vector2(GATE_WIDTH * 0.5, GATE_HEIGHT * 0.5), Vector2(GATE_WIDTH, GATE_HEIGHT))
 		var frac: float = clampf(float(g["hp"]) / maxf(1.0, float(g["max_hp"])), 0.0, 1.0)
 		draw_rect(gr, Palette.DARK_TEAL, true)
@@ -500,7 +474,7 @@ func _draw() -> void:
 
 	# Barrels
 	for b in _barrels:
-		var bp: Vector2 = (b["pos"] as Vector2) + _shake_offset
+		var bp: Vector2 = (b["pos"] as Vector2) + _fx.shake_offset
 		var is_w: bool = str(b["kind"]) == "WEAPON"
 		draw_circle(bp, BARREL_RADIUS, Palette.MUSTARD if is_w else Palette.RED)
 		draw_arc(bp, BARREL_RADIUS, 0.0, TAU, 20, Palette.NAVY, 4.0)
@@ -508,7 +482,7 @@ func _draw() -> void:
 
 	# Pizza Truck Boss
 	if _boss_active:
-		var bp: Vector2 = _boss_pos + _shake_offset
+		var bp: Vector2 = _boss_pos + _fx.shake_offset
 		var br := Rect2(bp - Vector2(BOSS_WIDTH * 0.5, BOSS_HEIGHT * 0.5), Vector2(BOSS_WIDTH, BOSS_HEIGHT))
 		var bcol: Color = Palette.PAPER.lerp(Palette.RED, 1.0 - _boss_flash * 0.45)
 		draw_rect(br, bcol, true)
@@ -522,7 +496,7 @@ func _draw() -> void:
 
 	# Auto-fire bullets
 	for bul in _bullets:
-		var p: Vector2 = (bul["pos"] as Vector2) + _shake_offset
+		var p: Vector2 = (bul["pos"] as Vector2) + _fx.shake_offset
 		draw_circle(p, BULLET_RADIUS, bul["color"])
 		draw_arc(p, BULLET_RADIUS, 0.0, TAU, 10, Palette.NAVY, 2.0)
 
@@ -540,21 +514,8 @@ func _draw_fx() -> void:
 	# Large squad count pill next to each player so 8p reads cleanly
 	for seat_idx in _seat_order:
 		var p: Dictionary = _players[seat_idx]
-		var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+		var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 		var sq_box := Rect2(pos + Vector2(-34.0, 44.0), Vector2(68.0, 30.0))
-		_fx_layer.draw_rect(sq_box, Palette.MUSTARD, true)
-		_fx_layer.draw_rect(sq_box, Palette.NAVY, false, 2.5)
-		_fx_layer.draw_string(font, Vector2(sq_box.position.x, sq_box.position.y + 23.0), "x%d" % int(p["squad"]), HORIZONTAL_ALIGNMENT_CENTER, sq_box.size.x, 24, Palette.NAVY)
-
-	for b in _bursts:
-		var t: float = clampf(float(b["age"]) / float(b["max_age"]), 0.0, 1.0)
-		var col: Color = b["color"]
-		col.a = 1.0 - t
-		_fx_layer.draw_arc(b["pos"], lerpf(12.0, float(b["radius"]) * 1.4, t), 0.0, TAU, 20, col, 5.0 * (1.0 - t))
-
-	for c in _callouts:
-		var t: float = clampf(float(c["age"]) / float(c["max_age"]), 0.0, 1.0)
-		var col: Color = c["color"]
-		col.a = 1.0 - smoothstep(0.6, 1.0, t)
-		var pos: Vector2 = (c["pos"] as Vector2) + Vector2(0.0, -44.0 * t)
-		_fx_layer.draw_string(font, pos - Vector2(90.0, 0.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, 180.0, 32, col)
+		_fx.draw_rect(sq_box, Palette.MUSTARD, true)
+		_fx.draw_rect(sq_box, Palette.NAVY, false, 2.5)
+		_fx.draw_string(font, Vector2(sq_box.position.x, sq_box.position.y + 23.0), "x%d" % int(p["squad"]), HORIZONTAL_ALIGNMENT_CENTER, sq_box.size.x, 24, Palette.NAVY)

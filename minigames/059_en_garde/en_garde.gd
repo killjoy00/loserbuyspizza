@@ -47,17 +47,12 @@ var _row_holder: int = -1 # seat holding Right of Way
 var _row_dir: float = 1.0 # +1 moving right, -1 moving left
 var _next_gate_x: float = 960.0
 var _duel_win_hold: float = -1.0
-var _win_banner: String = ""
 
 var _seat_order: Array[int] = []
 var _players: Dictionary = {} # seat_idx -> dict
 var _thrown_swords: Array[Dictionary] = [] # [{owner, pos, dir, guard}]
 
-var _fx_layer: Node2D
-var _shake_timer: float = 0.0
-var _shake_offset: Vector2 = Vector2.ZERO
-var _bursts: Array[Dictionary] = []
-var _callouts: Array[Dictionary] = []
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
@@ -66,23 +61,17 @@ func _on_minigame_setup() -> void:
 	_row_holder = -1
 	_row_dir = 1.0
 	_duel_win_hold = -1.0
-	_win_banner = ""
-	_shake_timer = 0.0
-	_shake_offset = Vector2.ZERO
 	_seat_order.clear()
 	_players.clear()
 	_thrown_swords.clear()
-	_bursts.clear()
-	_callouts.clear()
 
 	for child in get_children():
 		child.queue_free()
 
 	z_index = ArenaController.Z_FLOOR
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = ArenaController.Z_EFFECTS
-	_fx_layer.draw.connect(_draw_fx)
-	add_child(_fx_layer)
+	_fx = GameFx.new(fx_rng)
+	_fx.draw.connect(_draw_fx)
+	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
@@ -138,7 +127,6 @@ func _on_minigame_setup() -> void:
 
 	_sync_rigs()
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_seat_leaving(seat_index: int) -> void:
@@ -153,12 +141,11 @@ func _on_minigame_start() -> void:
 
 func _on_minigame_tick(delta: float) -> void:
 	_elapsed += delta
-	_step_fx(delta)
+	_fx.step(delta)
 
 	if _duel_win_hold >= 0.0:
 		_duel_win_hold -= delta
 		queue_redraw()
-		_fx_layer.queue_redraw()
 		if _duel_win_hold <= 0.0:
 			_finish_round()
 		return
@@ -171,7 +158,6 @@ func _on_minigame_tick(delta: float) -> void:
 	_sync_rigs()
 
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -329,8 +315,8 @@ func _resolve_blade_clashes() -> void:
 				a["state"] = FencerState.DUELING
 				b["state"] = FencerState.DUELING
 				var mid: Vector2 = (a_pos + b_pos) * 0.5
-				_bursts.append({"pos": mid, "radius": 44.0, "age": 0.0, "max_age": 0.24, "color": Palette.MUSTARD})
-				_callouts.append({"pos": mid - Vector2(0.0, 44.0), "text": "PARRY!", "color": Palette.MUSTARD, "age": 0.0, "max_age": 0.65})
+				_fx.ring(mid, 44.0, Palette.MUSTARD, 0.24)
+				_fx.callout(mid - Vector2(0.0, 44.0), "PARRY!", Palette.MUSTARD, 0.65)
 				continue
 
 			if a_lunging and float(b["shield"]) <= 0.0:
@@ -338,7 +324,7 @@ func _resolve_blade_clashes() -> void:
 				if blocked:
 					a["state"] = FencerState.DUELING
 					a["pos"] = Vector2(clampf(a_pos.x - signf(dx) * 38.0, _bridge_rect.position.x + PLAYER_HALF_W, _bridge_rect.end.x - PLAYER_HALF_W), a_pos.y)
-					_bursts.append({"pos": (a_pos + b_pos) * 0.5, "radius": 36.0, "age": 0.0, "max_age": 0.22, "color": Palette.MUSTARD})
+					_fx.ring((a_pos + b_pos) * 0.5, 36.0, Palette.MUSTARD, 0.22)
 				else:
 					_defeat_fencer(a_idx, b_idx)
 			elif b_lunging and float(a["shield"]) <= 0.0:
@@ -346,7 +332,7 @@ func _resolve_blade_clashes() -> void:
 				if blocked:
 					b["state"] = FencerState.DUELING
 					b["pos"] = Vector2(clampf(b_pos.x + signf(dx) * 38.0, _bridge_rect.position.x + PLAYER_HALF_W, _bridge_rect.end.x - PLAYER_HALF_W), b_pos.y)
-					_bursts.append({"pos": (a_pos + b_pos) * 0.5, "radius": 36.0, "age": 0.0, "max_age": 0.22, "color": Palette.MUSTARD})
+					_fx.ring((a_pos + b_pos) * 0.5, 36.0, Palette.MUSTARD, 0.22)
 				else:
 					_defeat_fencer(b_idx, a_idx)
 
@@ -385,9 +371,9 @@ func _defeat_fencer(winner_idx: int, loser_idx: int) -> void:
 	winner["kills"] = int(winner["kills"]) + 1
 	_grant_right_of_way(winner_idx)
 
-	_shake_timer = 0.16
-	_bursts.append({"pos": loser["pos"], "radius": 56.0, "age": 0.0, "max_age": 0.30, "color": Palette.RED})
-	_callouts.append({"pos": (loser["pos"] as Vector2) - Vector2(0.0, 44.0), "text": "TOUCHE!", "color": Palette.RED, "age": 0.0, "max_age": 0.85})
+	_fx.shake(0.16, 6.0)
+	_fx.ring(loser["pos"], 56.0, Palette.RED)
+	_fx.callout((loser["pos"] as Vector2) - Vector2(0.0, 44.0), "TOUCHE!", Palette.RED, 0.85)
 
 
 func _grant_right_of_way(seat_idx: int) -> void:
@@ -413,14 +399,14 @@ func _check_territory_gates(in_final: bool) -> void:
 	var pts: int = FINAL_ZONE_POINTS if in_final else ZONE_POINTS
 	add_seat_score(_row_holder, pts)
 	(_players[_row_holder]["rig"] as CharacterRig).trigger_squash(Vector2(0.84, 1.24))
-	_bursts.append({"pos": Vector2(_next_gate_x, _deck_y - 40.0), "radius": 52.0, "age": 0.0, "max_age": 0.30, "color": Palette.DARK_TEAL})
-	_callouts.append({"pos": Vector2(_next_gate_x, _deck_y - 110.0), "text": "+%d LINE!" % pts, "color": Palette.DARK_TEAL, "age": 0.0, "max_age": 0.90})
+	_fx.ring(Vector2(_next_gate_x, _deck_y - 40.0), 52.0, Palette.DARK_TEAL)
+	_fx.callout(Vector2(_next_gate_x, _deck_y - 110.0), "+%d LINE!" % pts, Palette.DARK_TEAL, 0.9)
 
 	var zone_w: float = BRIDGE_LENGTH / float(ZONE_COUNT)
 	if _is_duel_mode and ((_row_dir > 0.0 and _next_gate_x >= _bridge_rect.end.x - 110.0) or (_row_dir < 0.0 and _next_gate_x <= _bridge_rect.position.x + 110.0)):
 		add_seat_score(_row_holder, 2)
 		_duel_win_hold = 1.0
-		_win_banner = "P%d CLAIMS THE BRIDGE!" % (_row_holder + 1)
+		_fx.banner("P%d CLAIMS THE BRIDGE!" % (_row_holder + 1), _bridge_rect.get_center())
 		return
 
 	var next_x: float = _next_gate_x + _row_dir * zone_w
@@ -448,21 +434,6 @@ func _finish_round() -> void:
 	finish_with_sort_keys(sort_keys)
 
 
-func _step_fx(delta: float) -> void:
-	if _shake_timer > 0.0:
-		_shake_timer = maxf(0.0, _shake_timer - delta)
-		var mag: float = 6.0 * (_shake_timer / 0.16)
-		_shake_offset = Vector2(fx_rng.randf_range(-mag, mag), fx_rng.randf_range(-mag, mag))
-	else:
-		_shake_offset = Vector2.ZERO
-	for b in _bursts:
-		b["age"] = float(b["age"]) + delta
-	_bursts = _bursts.filter(func(b) -> bool: return float(b["age"]) < float(b["max_age"]))
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
-	_callouts = _callouts.filter(func(c) -> bool: return float(c["age"]) < float(c["max_age"]))
-
-
 func _sync_rigs() -> void:
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
@@ -471,7 +442,7 @@ func _sync_rigs() -> void:
 			rig.visible = false
 			continue
 		rig.visible = true
-		var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+		var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 		rig.position = pos
 		rig.z_index = ArenaController.character_z(pos.y) + (5 if sidx == _row_holder else 0)
 		rig.modulate = Color(1.0, 1.0, 1.0, 0.80) if float(p["shield"]) > 0.0 else Color.WHITE
@@ -484,8 +455,8 @@ func _draw() -> void:
 	var font: Font = Palette.get_display_font()
 	draw_rect(Rect2(Vector2.ZERO, vp), Palette.PAPER, true)
 
-	var br := Rect2(_bridge_rect.position + _shake_offset, _bridge_rect.size)
-	var dy: float = _deck_y + _shake_offset.y
+	var br := Rect2(_bridge_rect.position + _fx.shake_offset, _bridge_rect.size)
+	var dy: float = _deck_y + _fx.shake_offset.y
 	draw_rect(br.grow(WALL_PAD), Palette.NAVY, true)
 	draw_rect(br, Palette.PAPER, true)
 
@@ -507,7 +478,7 @@ func _draw() -> void:
 
 	# Active target gate banner for Right-of-Way holder
 	if _row_holder >= 0:
-		var gx: float = _next_gate_x + _shake_offset.x
+		var gx: float = _next_gate_x + _fx.shake_offset.x
 		draw_line(Vector2(gx, br.position.y + 40.0), Vector2(gx, dy), Palette.RED, 5.0)
 		var gpill := Rect2(Vector2(gx - 58.0, br.position.y + 20.0), Vector2(116.0, 36.0))
 		draw_rect(gpill, Palette.RED, true)
@@ -519,7 +490,7 @@ func _draw() -> void:
 		var p: Dictionary = _players[sidx]
 		if int(p["state"]) == FencerState.RESPAWNING or not bool(p["has_sword"]):
 			continue
-		var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+		var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 		var face: float = float(p["facing"])
 		var gy: float = -24.0 if int(p["guard"]) == 0 else 8.0
 		var ext: float = FOIL_REACH if int(p["state"]) == FencerState.LUNGING else 66.0
@@ -533,7 +504,7 @@ func _draw() -> void:
 
 	# Thrown swords
 	for sw in _thrown_swords:
-		var sp: Vector2 = (sw["pos"] as Vector2) + _shake_offset
+		var sp: Vector2 = (sw["pos"] as Vector2) + _fx.shake_offset
 		var d: float = float(sw["dir"])
 		draw_line(sp - Vector2(d * 34.0, 0.0), sp + Vector2(d * 34.0, 0.0), Palette.NAVY, 9.0)
 		draw_line(sp - Vector2(d * 32.0, 0.0), sp + Vector2(d * 32.0, 0.0), Palette.RED, 4.5)
@@ -545,34 +516,15 @@ func _draw_fx() -> void:
 	var font: Font = Palette.get_display_font()
 	# Right-of-Way ADVANCE banner + drawn directional triangle above leader
 	if _row_holder >= 0 and int(_players[_row_holder]["state"]) != FencerState.RESPAWNING:
-		var lp: Vector2 = (_players[_row_holder]["pos"] as Vector2) + _shake_offset
+		var lp: Vector2 = (_players[_row_holder]["pos"] as Vector2) + _fx.shake_offset
 		var box := Rect2(lp + Vector2(-72.0, -142.0), Vector2(144.0, 32.0))
-		_fx_layer.draw_rect(box, Palette.MUSTARD, true)
-		_fx_layer.draw_rect(box, Palette.NAVY, false, 3.0)
-		_fx_layer.draw_string(font, Vector2(box.position.x, box.position.y + 24.0), "ADVANCE!", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 24, Palette.NAVY)
+		_fx.draw_rect(box, Palette.MUSTARD, true)
+		_fx.draw_rect(box, Palette.NAVY, false, 3.0)
+		_fx.draw_string(font, Vector2(box.position.x, box.position.y + 24.0), "ADVANCE!", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 24, Palette.NAVY)
 		var tri_c := Vector2(box.end.x + 18.0, box.get_center().y) if _row_dir > 0.0 else Vector2(box.position.x - 18.0, box.get_center().y)
 		var tri := PackedVector2Array([
 			tri_c + Vector2(_row_dir * 12.0, 0.0),
 			tri_c + Vector2(-_row_dir * 10.0, -11.0),
 			tri_c + Vector2(-_row_dir * 10.0, 11.0),
 		])
-		_fx_layer.draw_colored_polygon(tri, Palette.RED)
-
-	for b in _bursts:
-		var t: float = clampf(float(b["age"]) / float(b["max_age"]), 0.0, 1.0)
-		var col: Color = b["color"]
-		col.a = 1.0 - t
-		_fx_layer.draw_arc(b["pos"], lerpf(12.0, float(b["radius"]) * 1.4, t), 0.0, TAU, 20, col, 5.0 * (1.0 - t))
-	for c in _callouts:
-		var t: float = clampf(float(c["age"]) / float(c["max_age"]), 0.0, 1.0)
-		var col: Color = c["color"]
-		col.a = 1.0 - smoothstep(0.6, 1.0, t)
-		var pos: Vector2 = (c["pos"] as Vector2) + Vector2(0.0, -44.0 * t)
-		_fx_layer.draw_string(font, pos - Vector2(85.0, 0.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, 170.0, 32, col)
-
-	if not _win_banner.is_empty():
-		var wbox := Rect2(_bridge_rect.get_center() - Vector2(300.0, 52.0), Vector2(600.0, 104.0))
-		_fx_layer.draw_rect(wbox.grow(6.0), Palette.PAPER, true)
-		_fx_layer.draw_rect(wbox, Palette.RED, true)
-		_fx_layer.draw_rect(wbox, Palette.NAVY, false, 5.0)
-		_fx_layer.draw_string(font, Vector2(wbox.position.x, wbox.position.y + 68.0), _win_banner, HORIZONTAL_ALIGNMENT_CENTER, wbox.size.x, 44, Palette.PAPER)
+		_fx.draw_colored_polygon(tri, Palette.RED)

@@ -14,6 +14,7 @@ These rules apply uniformly across every minigame unless a specific game definit
 - Measured from the top of the core silhouette to the feet in a neutral pose (excluding the `P1`–`P8` seat tag), every **controllable arena character** must stay **at least 12% of viewport height** (`>= 130px` at 1080p, `>= 87px` at 720p), even at the back of an isometric arena.
 - HUD and UI-only portraits (e.g., `SeatPlate` icons, trivia reveal stamps, standings thumbnails) are exempt from the 12% rule.
 - Every character uses [`CharacterRig`](../../scenes/components/character_rig.gd) with its thin cream edge outside its heavy navy contour so `Vex` reads on navy, `Chill` reads on paper, and all characters stay traceable across blasts and walls.
+- **No text under `20` px on the 1920x1080 canvas.** Valve's Steam Deck check wants every character at least 9 px tall at 1280x800, and that is where this font lands. `tools/tests/text_size.gd` plays every game and opens every screen looking for smaller.
 
 ## 3. Non-Overlapping Z-Index Bands
 
@@ -26,7 +27,7 @@ Every world entity uses strictly separated `z_index` bands so lower grounded cha
 | Characters | `100–299` | Active arena characters, Y-sorted and clamped: `clampi(100 + int(world_y * 0.18), 100, 299)` |
 | Foreground | `300` | Perimeter / aiming / foreground props & overlays |
 | Airborne | `400` | Jumping, launching, gliding, or splashing-in characters |
-| Effects | `500` | Flat cutout bursts, splashes, and rising score callouts |
+| Effects | `500` | Flat cutout bursts, splashes, and rising score callouts. Use [`GameFx`](../../scripts/shared/game_fx.gd), it already sits here |
 | HUD | Own `CanvasLayer` | Stopwatch, intro ribbon, bottom `SeatPlate` bar |
 
 ## 4. Visual Safety Limit

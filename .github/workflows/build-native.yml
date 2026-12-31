@@ -18,49 +18,30 @@ on:
 permissions:
   contents: write
 
-env:
-  GODOT_VERSION: 4.3-stable
-
 jobs:
   build-native:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Cache Godot binary & export templates
-        id: cache-godot
-        uses: actions/cache@v4
+      - uses: ./.github/actions/setup-godot
         with:
-          path: |
-            /tmp/godot-ci
-            ~/.local/share/godot/export_templates
-          key: godot-native-${{ env.GODOT_VERSION }}
-
-      - name: Install Godot 4.3 & export templates
-        if: steps.cache-godot.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p /tmp/godot-ci ~/.local/share/godot/export_templates/4.3.stable
-          curl -sSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
-          unzip -q /tmp/godot.zip -d /tmp/godot-ci
-          chmod +x /tmp/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64
-          curl -sSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
-          unzip -q /tmp/templates.tpz -d /tmp/tpl
-          mv /tmp/tpl/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+          templates: linux_release.x86_64 windows_release_x86_64.exe windows_release_x86_64_console.exe
 
       - name: Import project resources
-        run: /tmp/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --import --quit
+        run: godot --headless --import --quit
 
       - name: Export Linux / Steam Deck (x86_64)
         run: |
           mkdir -p builds/linux
-          /tmp/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --export-release "Linux" builds/linux/loser_buys_pizza.x86_64
+          godot --headless --export-release "Linux" builds/linux/loser_buys_pizza.x86_64
           (cd builds/linux && zip -r ../loser-buys-pizza-steamdeck-linux-x86_64.zip .)
 
       - name: Export Windows (x86_64)
         if: github.event_name == 'push' || inputs.platforms == 'all'
         run: |
           mkdir -p builds/windows
-          /tmp/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --export-release "Windows Desktop" builds/windows/loser_buys_pizza.exe
+          godot --headless --export-release "Windows Desktop" builds/windows/loser_buys_pizza.exe
           (cd builds/windows && zip -r ../loser-buys-pizza-windows-x86_64.zip .)
 
       - name: Upload Steam Deck artifact

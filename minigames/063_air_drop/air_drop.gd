@@ -60,9 +60,7 @@ var _seat_order: Array[int] = []
 var _players: Dictionary = {} # seat_idx -> dict
 var _rafts: Array[Dictionary] = [] # [{x, min_x, max_x, dir, width, points, color, speed_mult}]
 
-var _fx_layer: Node2D
-var _bursts: Array[Dictionary] = []
-var _callouts: Array[Dictionary] = []
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
@@ -71,17 +69,14 @@ func _on_minigame_setup() -> void:
 	_seat_order.clear()
 	_players.clear()
 	_rafts.clear()
-	_bursts.clear()
-	_callouts.clear()
 
 	for child in get_children():
 		child.queue_free()
 
 	z_index = ArenaController.Z_FLOOR
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = ArenaController.Z_EFFECTS
-	_fx_layer.draw.connect(_draw_fx)
-	add_child(_fx_layer)
+	_fx = GameFx.new(fx_rng)
+	_fx.draw.connect(_draw_fx)
+	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
@@ -147,7 +142,6 @@ func _on_minigame_setup() -> void:
 	_begin_flight(0)
 	_sync_rigs()
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_start() -> void:
@@ -156,7 +150,7 @@ func _on_minigame_start() -> void:
 
 func _on_minigame_tick(delta: float) -> void:
 	_elapsed += delta
-	_step_fx(delta)
+	_fx.step(delta)
 	_step_rafts(delta)
 
 	if _phase_timer.phase_name == PHASE_FLY:
@@ -178,7 +172,6 @@ func _on_minigame_tick(delta: float) -> void:
 
 	_sync_rigs()
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -187,8 +180,6 @@ func _on_minigame_time_up() -> void:
 
 
 func _begin_flight(_flight_idx: int) -> void:
-	_bursts.clear()
-	_callouts.clear()
 	for i in range(_seat_order.size()):
 		var sidx: int = _seat_order[i]
 		var p: Dictionary = _players[sidx]
@@ -291,15 +282,15 @@ func _step_players(delta: float) -> void:
 				(p["rig"] as CharacterRig).set_pose("win")
 				(p["rig"] as CharacterRig).trigger_squash(Vector2(1.26, 0.76))
 				var lbl: String = "BULLSEYE +%d!" % pts if bullseye else "+%d!" % pts
-				_bursts.append({"pos": p["pos"], "radius": 52.0, "age": 0.0, "max_age": 0.36, "color": Palette.MUSTARD})
-				_callouts.append({"pos": (p["pos"] as Vector2) - Vector2(0.0, 44.0), "text": lbl, "color": Palette.DARK_TEAL, "age": 0.0, "max_age": 1.1})
+				_fx.ring(p["pos"], 52.0, Palette.MUSTARD, 0.36)
+				_fx.callout((p["pos"] as Vector2) - Vector2(0.0, 44.0), lbl, Palette.DARK_TEAL, 1.1)
 			elif pos.y + 44.0 >= _water_y:
 				p["state"] = FlightState.SPLASHED
 				p["pos"] = Vector2(pos.x, _water_y - 18.0)
 				p["vel"] = Vector2.ZERO
 				(p["rig"] as CharacterRig).set_pose("loss")
-				_bursts.append({"pos": Vector2(pos.x, _water_y), "radius": 48.0, "age": 0.0, "max_age": 0.38, "color": Palette.WATER})
-				_callouts.append({"pos": Vector2(pos.x, _water_y - 54.0), "text": "SPLASH!", "color": Palette.NAVY, "age": 0.0, "max_age": 0.9})
+				_fx.ring(Vector2(pos.x, _water_y), 48.0, Palette.WATER, 0.38)
+				_fx.callout(Vector2(pos.x, _water_y - 54.0), "SPLASH!", Palette.NAVY, 0.9)
 			else:
 				p["pos"] = pos
 				p["vel"] = vel
@@ -348,7 +339,7 @@ func _resolve_air_bumps() -> void:
 				b["pos"] = (b["pos"] as Vector2) + n * push
 				a["vel"] = (a["vel"] as Vector2) - n * AIR_BUMP_IMPULSE
 				b["vel"] = (b["vel"] as Vector2) + n * AIR_BUMP_IMPULSE
-				_bursts.append({"pos": ((a["pos"] as Vector2) + (b["pos"] as Vector2)) * 0.5, "radius": 32.0, "age": 0.0, "max_age": 0.22, "color": Palette.MUSTARD})
+				_fx.ring(((a["pos"] as Vector2) + (b["pos"] as Vector2)) * 0.5, 32.0, Palette.MUSTARD, 0.22)
 
 
 func _read_player_input(p: Dictionary) -> Dictionary:
@@ -378,15 +369,6 @@ func _compute_bot_input(p: Dictionary) -> Dictionary:
 	elif st == FlightState.DIVING and not aligned and pos.y < _water_y - 160.0:
 		toggle_now = true
 	return {"move": Vector2(clampf(dx / 90.0, -1.0, 1.0), 0.0), "toggle": toggle_now}
-
-
-func _step_fx(delta: float) -> void:
-	for b in _bursts:
-		b["age"] = float(b["age"]) + delta
-	_bursts = _bursts.filter(func(b) -> bool: return float(b["age"]) < float(b["max_age"]))
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
-	_callouts = _callouts.filter(func(c) -> bool: return float(c["age"]) < float(c["max_age"]))
 
 
 func _sync_rigs() -> void:
@@ -461,7 +443,6 @@ func _draw() -> void:
 
 
 func _draw_fx() -> void:
-	var font: Font = Palette.get_display_font()
 	# Glider wings drawn above gliding players (tucked on diving)
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
@@ -474,24 +455,12 @@ func _draw_fx() -> void:
 				pos + Vector2(52.0, -44.0),
 				pos + Vector2(0.0, -34.0),
 			])
-			_fx_layer.draw_colored_polygon(wing, p["color"])
-			_fx_layer.draw_polyline(PackedVector2Array([wing[0], wing[1], wing[2], wing[3], wing[0]]), Palette.NAVY, 3.5)
+			_fx.draw_colored_polygon(wing, p["color"])
+			_fx.draw_polyline(PackedVector2Array([wing[0], wing[1], wing[2], wing[3], wing[0]]), Palette.NAVY, 3.5)
 		elif st == FlightState.DIVING:
 			var dive_tri := PackedVector2Array([
 				pos + Vector2(-18.0, -42.0),
 				pos + Vector2(18.0, -42.0),
 				pos + Vector2(0.0, -18.0),
 			])
-			_fx_layer.draw_colored_polygon(dive_tri, Palette.RED)
-
-	for b in _bursts:
-		var t: float = clampf(float(b["age"]) / float(b["max_age"]), 0.0, 1.0)
-		var col: Color = b["color"]
-		col.a = 1.0 - t
-		_fx_layer.draw_arc(b["pos"], lerpf(12.0, float(b["radius"]) * 1.4, t), 0.0, TAU, 20, col, 5.0 * (1.0 - t))
-	for c in _callouts:
-		var t: float = clampf(float(c["age"]) / float(c["max_age"]), 0.0, 1.0)
-		var col: Color = c["color"]
-		col.a = 1.0 - smoothstep(0.6, 1.0, t)
-		var pos: Vector2 = (c["pos"] as Vector2) + Vector2(0.0, -42.0 * t)
-		_fx_layer.draw_string(font, pos - Vector2(85.0, 0.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, 170.0, 32, col)
+			_fx.draw_colored_polygon(dive_tri, Palette.RED)

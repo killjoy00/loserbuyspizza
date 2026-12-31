@@ -38,10 +38,8 @@ var _center: Vector2 = Vector2(960.0, 520.0)
 var _start_radius: float = 385.0
 var _current_radius: float = 385.0
 var _elapsed: float = 0.0
-var _shake_timer: float = 0.0
-var _shake_strength: float = 0.0
 var _rng := RandomNumberGenerator.new()
-var _fx_layer: Node2D
+var _fx: GameFx
 
 # seat_index -> Dictionary state record
 var _players: Dictionary = {}
@@ -49,7 +47,6 @@ var _players: Dictionary = {}
 var _waves: Array[Dictionary] = []
 # Flat screen-print cutout bursts & callouts
 var _bursts: Array[Dictionary] = [] # [{pos, radius, life, max_life, kind}]
-var _callouts: Array[Dictionary] = [] # [{pos, text, color, life, max_life}]
 
 
 func _on_minigame_setup() -> void:
@@ -57,11 +54,10 @@ func _on_minigame_setup() -> void:
 		_rng.seed = round_seed
 	else:
 		_rng.randomize()
-	if _fx_layer == null:
-		_fx_layer = Node2D.new()
-		_fx_layer.z_index = ArenaController.Z_EFFECTS
-		_fx_layer.draw.connect(_draw_fx)
-		add_child(_fx_layer)
+	if _fx == null:
+		_fx = GameFx.new(fx_rng)
+		_fx.draw.connect(_draw_bursts)
+		add_child(_fx)
 	var arena := ArenaController.playable_rect(get_viewport_rect().size, 80.0)
 	_center = arena.get_center() + Vector2(0.0, 12.0)
 
@@ -73,7 +69,6 @@ func _on_minigame_setup() -> void:
 	_players.clear()
 	_waves.clear()
 	_bursts.clear()
-	_callouts.clear()
 
 	var spawn_r: float = _start_radius * 0.56
 	for i in range(active_seats.size()):
@@ -129,17 +124,13 @@ func _on_minigame_tick(delta: float) -> void:
 	var shrink_curve: float = pow(progress, 1.25)
 	_current_radius = lerpf(_start_radius, MIN_RADIUS, shrink_curve)
 
-	if _shake_timer > 0.0:
-		_shake_timer = maxf(0.0, _shake_timer - delta)
-
 	_step_players(delta)
 	_resolve_player_collisions()
 	_step_waves(delta)
-	_step_fx(delta)
+	_step_bursts(delta)
+	_fx.step(delta)
 	_sync_all_rig_transforms()
 	queue_redraw()
-	if _fx_layer:
-		_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -208,7 +199,7 @@ func _trigger_ring_out(p: Dictionary) -> void:
 
 	var splash_world := _deck_to_world(pos)
 	_spawn_burst(splash_world, 84.0, "splash")
-	_trigger_shake(0.18, 9.0)
+	_fx.shake(0.18, 9.0)
 
 	# Credit ring-out score to whoever last bumped/waved this player within the credit window
 	var attacker_idx: int = int(p["last_bumped_by"])
@@ -216,11 +207,11 @@ func _trigger_ring_out(p: Dictionary) -> void:
 	if attacker_idx != -1 and attacker_idx != victim_idx and bump_age <= BUMP_CREDIT_WINDOW:
 		add_seat_score(attacker_idx, 1)
 		var attacker_data := Palette.get_character(str(_players[attacker_idx]["character_id"]))
-		_spawn_callout(splash_world + Vector2(0, -48), "P%d +1!" % (attacker_idx + 1), attacker_data.color)
+		_fx.callout(splash_world + Vector2(0, -48), "P%d +1!" % (attacker_idx + 1), attacker_data.color, 0.95, true)
 		if _players.has(attacker_idx):
 			(_players[attacker_idx]["rig"] as CharacterRig).trigger_squash(Vector2(1.25, 0.8))
 	else:
-		_spawn_callout(splash_world + Vector2(0, -48), "SPLASH!", Palette.RED)
+		_fx.callout(splash_world + Vector2(0, -48), "SPLASH!", Palette.RED, 0.95, true)
 
 	p["last_bumped_by"] = -1
 
@@ -279,7 +270,7 @@ func _launch_revenge_wave(p: Dictionary) -> void:
 	p["state"] = PlayerState.WAVE_SURGE
 	p["state_timer"] = WAVE_SURGE_DURATION * 0.78
 	_spawn_burst(_deck_to_world(start_pos), 70.0, "splash")
-	_trigger_shake(0.14, 7.0)
+	_fx.shake(0.14, 7.0)
 
 
 func _step_wave_wait(p: Dictionary, delta: float) -> void:
@@ -354,7 +345,7 @@ func _resolve_player_collisions() -> void:
 					(b["rig"] as CharacterRig).trigger_squash(Vector2(0.76, 1.24))
 					var hit_world := _deck_to_world((pa + pb) * 0.5)
 					_spawn_burst(hit_world, 54.0, "bump")
-					_trigger_shake(0.1, 6.0)
+					_fx.shake(0.1, 6.0)
 
 
 func _step_waves(delta: float) -> void:
@@ -385,34 +376,24 @@ func _step_waves(delta: float) -> void:
 				p["last_bump_time"] = _elapsed
 				(p["rig"] as CharacterRig).trigger_squash(Vector2(1.3, 0.72))
 				_spawn_burst(_deck_to_world(p["deck_pos"]), 62.0, "bump")
-				_trigger_shake(0.12, 8.0)
+				_fx.shake(0.12, 8.0)
 
 		if float(w["life"]) <= 0.0:
 			_waves.remove_at(i)
 
 
-func _step_fx(delta: float) -> void:
+func _step_bursts(delta: float) -> void:
 	for i in range(_bursts.size() - 1, -1, -1):
 		_bursts[i]["life"] = float(_bursts[i]["life"]) - delta
 		if float(_bursts[i]["life"]) <= 0.0:
 			_bursts.remove_at(i)
 
-	for i in range(_callouts.size() - 1, -1, -1):
-		_callouts[i]["life"] = float(_callouts[i]["life"]) - delta
-		_callouts[i]["pos"] = (_callouts[i]["pos"] as Vector2) + Vector2(0.0, -55.0 * delta)
-		if float(_callouts[i]["life"]) <= 0.0:
-			_callouts.remove_at(i)
-
 
 func _sync_all_rig_transforms() -> void:
-	var shake_offset := Vector2.ZERO
-	if _shake_timer > 0.0:
-		shake_offset = Vector2(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0)) * _shake_strength
-
 	for p in _players.values():
 		var rig: CharacterRig = p["rig"]
 		var deck_pos: Vector2 = p["deck_pos"]
-		var world_pos: Vector2 = _deck_to_world(deck_pos) + shake_offset
+		var world_pos: Vector2 = _deck_to_world(deck_pos) + _fx.shake_offset
 		var st: int = int(p["state"])
 
 		match st:
@@ -530,21 +511,6 @@ func _spawn_burst(world_pos: Vector2, radius: float, kind: String) -> void:
 		"max_life": 0.28,
 		"kind": kind,
 	})
-
-
-func _spawn_callout(world_pos: Vector2, text: String, col: Color) -> void:
-	_callouts.append({
-		"pos": world_pos,
-		"text": text,
-		"color": col,
-		"life": 0.95,
-		"max_life": 0.95,
-	})
-
-
-func _trigger_shake(duration: float, strength: float) -> void:
-	_shake_timer = maxf(_shake_timer, duration)
-	_shake_strength = maxf(_shake_strength, strength)
 
 
 func _draw() -> void:
@@ -686,35 +652,25 @@ func _draw_revenge_waves() -> void:
 		draw_polyline(front_pts, col, 3.5, true)
 
 
-func _draw_fx() -> void:
-	if _fx_layer == null:
-		return
+func _draw_bursts() -> void:
 	for b in _bursts:
 		var t: float = 1.0 - clampf(float(b["life"]) / float(b["max_life"]), 0.0, 1.0)
 		var pos: Vector2 = b["pos"]
 		var r: float = float(b["radius"]) * lerpf(0.45, 1.25, t)
 		if str(b["kind"]) == "splash":
 			var ring := _make_ellipse_points(pos, r, r * Y_SQUASH, 24)
-			_fx_layer.draw_polyline(ring, Palette.PAPER, 6.0 * (1.0 - t) + 2.0, true)
+			_fx.draw_polyline(ring, Palette.PAPER, 6.0 * (1.0 - t) + 2.0, true)
 			var inner := _make_ellipse_points(pos, r * 0.65, r * 0.65 * Y_SQUASH, 20)
-			_fx_layer.draw_polyline(inner, Palette.NAVY, 3.0, true)
+			_fx.draw_polyline(inner, Palette.NAVY, 3.0, true)
 		else:
 			# Flat cream, mustard, and red star cutout burst (matching Plate 04)
 			var outer_star := _make_star_points(pos, r, r * 0.45, 8)
 			var mid_star := _make_star_points(pos, r * 0.68, r * 0.3, 8)
-			_fx_layer.draw_colored_polygon(outer_star, Palette.RED)
-			_fx_layer.draw_colored_polygon(mid_star, Palette.MUSTARD)
+			_fx.draw_colored_polygon(outer_star, Palette.RED)
+			_fx.draw_colored_polygon(mid_star, Palette.MUSTARD)
 			var closed := outer_star.duplicate()
 			closed.append(outer_star[0])
-			_fx_layer.draw_polyline(closed, Palette.NAVY, 3.5, true)
-
-	var font := Palette.get_display_font()
-	for c in _callouts:
-		var pos: Vector2 = c["pos"]
-		var text: String = str(c["text"])
-		var col: Color = c["color"]
-		_fx_layer.draw_string(font, pos + Vector2(-78, 3), text, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 42, Palette.NAVY)
-		_fx_layer.draw_string(font, pos + Vector2(-80, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 42, col)
+			_fx.draw_polyline(closed, Palette.NAVY, 3.5, true)
 
 
 func _make_ellipse_points(center: Vector2, rx: float, ry: float, segs: int, closed: bool = true) -> PackedVector2Array:

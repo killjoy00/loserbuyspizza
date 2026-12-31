@@ -1,4 +1,4 @@
-name: Validate Specs & Catalog
+name: Validate
 
 on:
   pull_request:
@@ -37,16 +37,31 @@ jobs:
           print(f"OK: {len(files)} Godot files, {len(chars)} characters, {len(games)} games.")
           EOF
 
-  smoke:
+  play:
+    name: Play every game and menu
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      GODOT_VERSION: 4.3-stable
     steps:
       - uses: actions/checkout@v4
-      - name: Install Godot
-        run: |
-          curl -sSfL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
-          unzip -q /tmp/godot.zip -d /tmp/godot-ci
-      - name: Smoke test every built game
-        run: tools/smoke/run.sh /tmp/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64
+      - uses: ./.github/actions/setup-godot
+      - run: tools/tests/run.sh godot
+
+  browser:
+    name: Play the web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SHOTS: /tmp/shots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-godot
+        with:
+          templates: web_nothreads_release.zip
+      - run: npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install --with-deps chromium-headless-shell
+      - run: tools/tests/browser/run.sh godot
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-failures
+          path: /tmp/shots
+          if-no-files-found: ignore

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record a deterministic 720p gameplay clip of any minigame via Godot 4.3 Movie Maker.
+"""Record a deterministic 720p gameplay clip of any minigame via Godot's Movie Maker.
 
 Usage:
   python3 tools/record_minigame.py 5 --players 6 --duration 14 --out /tmp/last_float.mp4
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def find_godot() -> str:
     for candidate in [
         os.environ.get("GODOT_BIN", ""),
-        "/tmp/godot/Godot_v4.3-stable_linux.x86_64",
+        "/tmp/godot/Godot_v4.8-stable_linux.x86_64",
         shutil.which("godot4") or "",
         shutil.which("godot") or "",
     ]:

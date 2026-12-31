@@ -75,12 +75,9 @@ var _revealed_wager_seats: Dictionary = {} # seat_idx -> Vector2 (position for W
 var _bot_plans: Dictionary = {} # seat_idx -> {delay: float, dir: int, wager: bool, locked: bool}
 var _question_scored: bool = false
 
-var _effects_layer: Node2D
 var _visual_time: float = 0.0
 var _reveal_anim: float = 0.0
-var _shake_timer: float = 0.0
-var _shake_offset: Vector2 = Vector2.ZERO
-var _callouts: Array[Dictionary] = [] # {pos: Vector2, text: String, color: Color, age: float, duration: float}
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
@@ -92,21 +89,17 @@ func _on_minigame_setup() -> void:
 	_had_any_input.clear()
 	_revealed_wager_seats.clear()
 	_bot_plans.clear()
-	_callouts.clear()
 	_visual_time = 0.0
 	_reveal_anim = 0.0
-	_shake_timer = 0.0
-	_shake_offset = Vector2.ZERO
 
 	for child in get_children():
 		child.queue_free()
 	_rigs.clear()
 
 	z_index = ArenaController.Z_FLOOR
-	_effects_layer = Node2D.new()
-	_effects_layer.z_index = ArenaController.Z_EFFECTS
-	_effects_layer.draw.connect(_draw_effects_layer)
-	add_child(_effects_layer)
+	_fx = GameFx.new(fx_rng)
+	_fx.draw.connect(_draw_effects_layer)
+	add_child(_fx)
 
 	for seat in active_seats:
 		var seat_idx: int = int(seat["seat_index"])
@@ -119,7 +112,7 @@ func _on_minigame_setup() -> void:
 		var rig: CharacterRig = CHARACTER_RIG_SCENE.instantiate() as CharacterRig
 		add_child(rig)
 		rig.z_index = ArenaController.Z_FOREGROUND
-		rig.configure(str(seat.get("character_id", "bolt")), seat_idx, true, 0.40)
+		rig.configure(str(seat.get("character_id", "bolt")), seat_idx, true, 0.36)
 		rig.visible = false
 		_rigs[seat_idx] = rig
 
@@ -136,7 +129,7 @@ func _on_minigame_setup() -> void:
 
 	_begin_question(0)
 	queue_redraw()
-	_effects_layer.queue_redraw()
+	_fx.queue_redraw()
 
 
 func _on_seat_leaving(seat_index: int) -> void:
@@ -150,7 +143,7 @@ func _on_minigame_start() -> void:
 		if not bool(seat.get("is_bot", false)):
 			_secret.arm_neutral_gate(seat_idx, get_seat_move_vector(seat_idx), STICK_NEUTRAL_THRESHOLD)
 	queue_redraw()
-	_effects_layer.queue_redraw()
+	_fx.queue_redraw()
 
 
 func _on_minigame_tick(delta: float) -> void:
@@ -178,7 +171,7 @@ func _on_minigame_tick(delta: float) -> void:
 			return
 
 	queue_redraw()
-	_effects_layer.queue_redraw()
+	_fx.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -200,7 +193,7 @@ func _begin_question(q_idx: int) -> void:
 	_question_scored = false
 	_reveal_anim = 0.0
 	_revealed_wager_seats.clear()
-	_callouts.clear()
+	_fx.clear()
 	_secret.reset(_seat_order)
 
 	for seat_idx in _seat_order:
@@ -322,7 +315,7 @@ func _place_card_portraits(seats: Array, tray_rect: Rect2) -> void:
 	var cell_w: float = tray_rect.size.x / float(TRAY_COLS)
 	var total_w: float = cell_w * float(count)
 	var start_x: float = tray_rect.position.x + (tray_rect.size.x - total_w) * 0.5
-	var center_y: float = tray_rect.position.y + tray_rect.size.y * 0.60
+	var center_y: float = tray_rect.position.y + tray_rect.size.y * 0.75 # leaves room for the seat tag
 
 	for i in range(count):
 		var seat_idx: int = int(seats[i])
@@ -341,7 +334,7 @@ func _enter_answer_reveal() -> void:
 	if _question_scored:
 		return
 	_question_scored = true
-	_shake_timer = 0.20
+	_fx.shake(0.2, 6.0)
 
 	var q: Dictionary = _current_question()
 	var correct_dir: int = int(q["correct"])
@@ -373,33 +366,15 @@ func _enter_answer_reveal() -> void:
 				rig.trigger_squash(Vector2(1.22, 0.76))
 
 		var slot_rect: Rect2 = strip_slots.get(seat_idx, Rect2(960, 820, 120, 60))
-		var txt: String = "+%d" % pts if pts > 0 else str(pts)
 		var col: Color = Palette.MUSTARD if pts >= WAGER_HIT_POINTS else (Palette.DARK_TEAL if pts > 0 else (Palette.RED if pts < 0 else Palette.NAVY))
-		_callouts.append({
-			"pos": Vector2(slot_rect.get_center().x, slot_rect.end.y + 52.0),
-			"text": txt,
-			"color": col,
-			"age": 0.0,
-			"duration": ANSWER_REVEAL_SEC * 0.95,
-		})
+		_fx.score_card(Vector2(slot_rect.get_center().x, slot_rect.end.y + 52.0), pts, col, ANSWER_REVEAL_SEC * 0.95)
 
 
 func _step_visual_fx(delta: float) -> void:
 	if _phase_timer.phase_name == PHASE_PICKS_REVEAL or _phase_timer.phase_name == PHASE_ANSWER_REVEAL:
 		_reveal_anim = minf(1.0, _reveal_anim + delta / 0.16)
 
-	if _shake_timer > 0.0:
-		_shake_timer = maxf(0.0, _shake_timer - delta)
-		var mag: float = 6.0 * (_shake_timer / 0.20)
-		_shake_offset = Vector2(
-			fx_rng.randf_range(-mag, mag),
-			fx_rng.randf_range(-mag, mag)
-		)
-	else:
-		_shake_offset = Vector2.ZERO
-
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
+	_fx.step(delta)
 
 
 func _compute_layout() -> Dictionary:
@@ -479,7 +454,7 @@ func _draw() -> void:
 
 
 func _draw_question_header(rect: Rect2, q: Dictionary, font: Font) -> void:
-	var r: Rect2 = Rect2(rect.position + _shake_offset * 0.25, rect.size)
+	var r: Rect2 = Rect2(rect.position + _fx.shake_offset * 0.25, rect.size)
 	draw_rect(Rect2(r.position + Vector2(6.0, 6.0), r.size), Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.16), true)
 	draw_rect(r, Palette.PAPER, true)
 	draw_rect(r, Palette.NAVY, false, 5.0)
@@ -554,7 +529,7 @@ func _draw_side_hints(layout: Dictionary, font: Font) -> void:
 
 
 func _draw_answer_card(rect: Rect2, dir_idx: int, answer_text: String, is_correct: bool, font: Font) -> void:
-	var r: Rect2 = Rect2(rect.position + _shake_offset * 0.4, rect.size)
+	var r: Rect2 = Rect2(rect.position + _fx.shake_offset * 0.4, rect.size)
 	var show_answer: bool = _phase_timer.phase_name == PHASE_ANSWER_REVEAL
 
 	var card_bg: Color = Palette.PAPER
@@ -715,32 +690,13 @@ func _draw_effects_layer() -> void:
 		var scale_f: float = lerpf(1.35, 1.0, 1.0 - pow(1.0 - clampf(_reveal_anim, 0.0, 1.0), 3.0))
 		for seat_idx in _revealed_wager_seats.keys():
 			var base_pos: Vector2 = _revealed_wager_seats[seat_idx]
-			var badge_pos := base_pos + Vector2(0.0, 24.0)
-			_effects_layer.draw_set_transform(badge_pos, deg_to_rad(-6.0), Vector2(scale_f, scale_f))
+			var badge_pos := base_pos + Vector2(0.0, 17.0)
+			_fx.draw_set_transform(badge_pos, deg_to_rad(-6.0), Vector2(scale_f, scale_f))
 			var box := Rect2(Vector2(-36.0, -14.0), Vector2(72.0, 28.0))
-			_effects_layer.draw_rect(box, Palette.MUSTARD, true)
-			_effects_layer.draw_rect(box, Palette.NAVY, false, 2.5)
-			_effects_layer.draw_string(font, Vector2(box.position.x, 8.0), "WAGER!", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 24, Palette.NAVY)
-			_effects_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	# Rising signed score delta callouts in the clean band above bottom SeatPlates
-	for c in _callouts:
-		var age: float = float(c["age"])
-		var dur: float = float(c["duration"])
-		if age >= dur:
-			continue
-		var t: float = clampf(age / dur, 0.0, 1.0)
-		var alpha: float = 1.0 - smoothstep(0.68, 1.0, t)
-		var base_pos: Vector2 = c["pos"]
-		var draw_pos := base_pos + Vector2(0.0, -32.0 * t)
-		var col: Color = c["color"]
-		col.a = alpha
-		var bg_col := Color(Palette.PAPER.r, Palette.PAPER.g, Palette.PAPER.b, 0.94 * alpha)
-		var border_col := Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, alpha)
-		var pill := Rect2(draw_pos - Vector2(52.0, 36.0), Vector2(104.0, 44.0))
-		_effects_layer.draw_rect(pill, bg_col, true)
-		_effects_layer.draw_rect(pill, border_col, false, 3.0)
-		_effects_layer.draw_string(font, Vector2(pill.position.x, pill.position.y + 34.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 34, col)
+			_fx.draw_rect(box, Palette.MUSTARD, true)
+			_fx.draw_rect(box, Palette.NAVY, false, 2.5)
+			_fx.draw_string(font, Vector2(box.position.x, 8.0), "WAGER!", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 24, Palette.NAVY)
+			_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _fallback_questions() -> Array[Dictionary]:
