@@ -93,12 +93,9 @@ var _revealed_no_picks: int = 0
 var _revealed_covered: bool = false
 var _check_settled: bool = false
 
-var _effects_layer: Node2D
 var _visual_time: float = 0.0
 var _stamp_anim: float = 0.0
-var _shake_timer: float = 0.0
-var _shake_offset: Vector2 = Vector2.ZERO
-var _callouts: Array[Dictionary] = [] # {pos: Vector2, text: String, color: Color, age: float, duration: float}
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
@@ -109,22 +106,18 @@ func _on_minigame_setup() -> void:
 	_last_delta.clear()
 	_bot_bias.clear()
 	_bot_plans.clear()
-	_callouts.clear()
 	_last_check_covered = 0
 	_visual_time = 0.0
 	_stamp_anim = 0.0
-	_shake_timer = 0.0
-	_shake_offset = Vector2.ZERO
 
 	for child in get_children():
 		child.queue_free()
 	_rigs.clear()
 
 	z_index = ArenaController.Z_FLOOR
-	_effects_layer = Node2D.new()
-	_effects_layer.z_index = ArenaController.Z_EFFECTS
-	_effects_layer.draw.connect(_draw_effects_layer)
-	add_child(_effects_layer)
+	_fx = GameFx.new(fx_rng)
+	_fx.draw.connect(_draw_effects_layer)
+	add_child(_fx)
 
 	for seat in active_seats:
 		var seat_idx: int = int(seat["seat_index"])
@@ -152,7 +145,7 @@ func _on_minigame_setup() -> void:
 
 	_begin_check(0)
 	queue_redraw()
-	_effects_layer.queue_redraw()
+	_fx.queue_redraw()
 
 
 func _on_seat_leaving(seat_index: int) -> void:
@@ -162,7 +155,7 @@ func _on_seat_leaving(seat_index: int) -> void:
 
 func _on_minigame_start() -> void:
 	queue_redraw()
-	_effects_layer.queue_redraw()
+	_fx.queue_redraw()
 
 
 func _on_minigame_tick(delta: float) -> void:
@@ -190,7 +183,7 @@ func _on_minigame_tick(delta: float) -> void:
 			return
 
 	queue_redraw()
-	_effects_layer.queue_redraw()
+	_fx.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -223,7 +216,7 @@ func _begin_check(check_idx: int) -> void:
 	_revealed_covered = false
 	_stamp_anim = 0.0
 	_secret.reset(_seat_order)
-	_callouts.clear()
+	_fx.clear()
 
 	for seat_idx in _seat_order:
 		_last_delta[seat_idx] = 0
@@ -302,7 +295,7 @@ func _enter_reveal() -> void:
 	_revealed_no_picks = no_pick_seats.size()
 	_revealed_covered = _revealed_payers >= _payers_required
 	_stamp_anim = 0.0
-	_shake_timer = 0.22
+	_fx.shake(0.22, 7.0)
 
 	var layout: Dictionary = _compute_layout()
 	_place_column_portraits(pay_seats, layout["pay_tray"])
@@ -378,15 +371,8 @@ func _enter_settle() -> void:
 				rig.set_pose("idle")
 
 		var slot_rect: Rect2 = strip_slots.get(seat_idx, Rect2(960, 820, 120, 60))
-		var label_text: String = "+%d" % pts if pts > 0 else str(pts)
 		var label_col: Color = Palette.DARK_TEAL if pts > 0 else (Palette.RED if pts < 0 else Palette.NAVY)
-		_callouts.append({
-			"pos": Vector2(slot_rect.get_center().x, slot_rect.end.y + 52.0),
-			"text": label_text,
-			"color": label_col,
-			"age": 0.0,
-			"duration": SETTLE_SEC * 0.9,
-		})
+		_fx.score_card(Vector2(slot_rect.get_center().x, slot_rect.end.y + 52.0), pts, label_col, SETTLE_SEC * 0.9)
 
 
 func _finish_round() -> void:
@@ -403,18 +389,7 @@ func _step_visual_fx(delta: float) -> void:
 	if _phase_timer.phase_name == PHASE_REVEAL or _phase_timer.phase_name == PHASE_SETTLE:
 		_stamp_anim = minf(1.0, _stamp_anim + delta / 0.18)
 
-	if _shake_timer > 0.0:
-		_shake_timer = maxf(0.0, _shake_timer - delta)
-		var mag: float = 7.0 * (_shake_timer / 0.22)
-		_shake_offset = Vector2(
-			fx_rng.randf_range(-mag, mag),
-			fx_rng.randf_range(-mag, mag)
-		)
-	else:
-		_shake_offset = Vector2.ZERO
-
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
+	_fx.step(delta)
 
 
 func _compute_layout() -> Dictionary:
@@ -487,7 +462,7 @@ func _draw() -> void:
 
 
 func _draw_receipt_header(rect: Rect2, font: Font) -> void:
-	var r: Rect2 = Rect2(rect.position + _shake_offset * 0.3, rect.size)
+	var r: Rect2 = Rect2(rect.position + _fx.shake_offset * 0.3, rect.size)
 	# Screen-print offset shadow
 	draw_rect(Rect2(r.position + Vector2(6.0, 6.0), r.size), Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.16), true)
 	draw_rect(r, Palette.PAPER, true)
@@ -560,7 +535,7 @@ func _draw_receipt_header(rect: Rect2, font: Font) -> void:
 
 
 func _draw_choice_column(rect: Rect2, tray_rect: Rect2, is_pay: bool, font: Font) -> void:
-	var r: Rect2 = Rect2(rect.position + _shake_offset * 0.45, rect.size)
+	var r: Rect2 = Rect2(rect.position + _fx.shake_offset * 0.45, rect.size)
 	draw_rect(Rect2(r.position + Vector2(6.0, 6.0), r.size), Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.16), true)
 	draw_rect(r, Palette.PAPER, true)
 
@@ -587,7 +562,7 @@ func _draw_choice_column(rect: Rect2, tray_rect: Rect2, is_pay: bool, font: Font
 
 	# Interior content: strictly sealed during PICKING
 	if _phase_timer.phase_name == PHASE_PICKING:
-		var inner := Rect2(tray_rect.position + _shake_offset * 0.45, tray_rect.size)
+		var inner := Rect2(tray_rect.position + _fx.shake_offset * 0.45, tray_rect.size)
 		draw_rect(inner, Color(head_col.r, head_col.g, head_col.b, 0.06), true)
 		draw_rect(inner, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.22), false, 2.5)
 		var seal_title: String = "PICKS SEALED"
@@ -647,38 +622,19 @@ func _draw_effects_layer() -> void:
 	# Verdict rubber stamp across the upper center seam during REVEAL and SETTLE (never obscures portraits)
 	if _phase_timer.phase_name == PHASE_REVEAL or _phase_timer.phase_name == PHASE_SETTLE:
 		var pay_rect: Rect2 = layout["pay"]
-		var center := Vector2(pay_rect.end.x + COLUMN_GAP * 0.5, pay_rect.position.y + 42.0) + _shake_offset
+		var center := Vector2(pay_rect.end.x + COLUMN_GAP * 0.5, pay_rect.position.y + 42.0) + _fx.shake_offset
 		var slam_t: float = clampf(_stamp_anim, 0.0, 1.0)
 		var scale_f: float = lerpf(1.45, 1.0, 1.0 - pow(1.0 - slam_t, 3.0))
 		var stamp_col: Color = Palette.DARK_TEAL if _revealed_covered else Palette.RED
 		var stamp_title: String = "COVERED!" if _revealed_covered else "BOUNCED!"
 		var stamp_sub: String = "%d / %d PAID" % [_revealed_payers, _payers_required]
 
-		_effects_layer.draw_set_transform(center, deg_to_rad(-5.0), Vector2(scale_f, scale_f))
+		_fx.draw_set_transform(center, deg_to_rad(-5.0), Vector2(scale_f, scale_f))
 		var box := Rect2(Vector2(-156.0, -52.0), Vector2(312.0, 104.0))
-		_effects_layer.draw_rect(box.grow(7.0), Palette.PAPER, true)
-		_effects_layer.draw_rect(box, stamp_col, true)
-		_effects_layer.draw_rect(box, Palette.NAVY, false, 5.0)
-		_effects_layer.draw_rect(box.grow(-7.0), Palette.PAPER, false, 2.0)
-		_effects_layer.draw_string(font, Vector2(box.position.x, 6.0), stamp_title, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 50, Palette.PAPER)
-		_effects_layer.draw_string(font, Vector2(box.position.x, 38.0), stamp_sub, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 26, Palette.PAPER)
-		_effects_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	# Rising signed score delta callouts during SETTLE
-	for c in _callouts:
-		var age: float = float(c["age"])
-		var dur: float = float(c["duration"])
-		if age >= dur:
-			continue
-		var t: float = clampf(age / dur, 0.0, 1.0)
-		var alpha: float = 1.0 - smoothstep(0.65, 1.0, t)
-		var base_pos: Vector2 = c["pos"]
-		var draw_pos := base_pos + Vector2(0.0, -32.0 * t)
-		var col: Color = c["color"]
-		col.a = alpha
-		var bg_col := Color(Palette.PAPER.r, Palette.PAPER.g, Palette.PAPER.b, 0.92 * alpha)
-		var border_col := Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, alpha)
-		var pill := Rect2(draw_pos - Vector2(54.0, 36.0), Vector2(108.0, 44.0))
-		_effects_layer.draw_rect(pill, bg_col, true)
-		_effects_layer.draw_rect(pill, border_col, false, 3.0)
-		_effects_layer.draw_string(font, Vector2(pill.position.x, pill.position.y + 34.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 34, col)
+		_fx.draw_rect(box.grow(7.0), Palette.PAPER, true)
+		_fx.draw_rect(box, stamp_col, true)
+		_fx.draw_rect(box, Palette.NAVY, false, 5.0)
+		_fx.draw_rect(box.grow(-7.0), Palette.PAPER, false, 2.0)
+		_fx.draw_string(font, Vector2(box.position.x, 6.0), stamp_title, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 50, Palette.PAPER)
+		_fx.draw_string(font, Vector2(box.position.x, 38.0), stamp_sub, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 26, Palette.PAPER)
+		_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

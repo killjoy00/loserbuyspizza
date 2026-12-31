@@ -54,7 +54,6 @@ var _center: Vector2 = Vector2(960.0, 520.0)
 var _elapsed: float = 0.0
 var _active_radius: float = PIZZA_RADIUS
 var _winner_hold_timer: float = -1.0
-var _winner_banner: String = ""
 
 # Array of {state: SliceState, warn_timer: float, drop_anim: float, pepperonis: Array[Vector2]}
 var _slices: Array[Dictionary] = []
@@ -66,11 +65,7 @@ var _next_crack_time: float = INITIAL_GRACE_SEC
 var _players: Dictionary = {}
 var _seat_order: Array[int] = []
 
-var _fx_layer: Node2D
-var _shake_timer: float = 0.0
-var _shake_offset: Vector2 = Vector2.ZERO
-var _bursts: Array[Dictionary] = []
-var _callouts: Array[Dictionary] = []
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
@@ -78,13 +73,8 @@ func _on_minigame_setup() -> void:
 	_elapsed = 0.0
 	_active_radius = PIZZA_RADIUS
 	_winner_hold_timer = -1.0
-	_winner_banner = ""
 	_next_drop_idx = 0
 	_next_crack_time = INITIAL_GRACE_SEC
-	_shake_timer = 0.0
-	_shake_offset = Vector2.ZERO
-	_bursts.clear()
-	_callouts.clear()
 	_players.clear()
 	_seat_order.clear()
 	_slices.clear()
@@ -94,10 +84,8 @@ func _on_minigame_setup() -> void:
 		child.queue_free()
 
 	z_index = ArenaController.Z_FLOOR
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = ArenaController.Z_EFFECTS
-	_fx_layer.draw.connect(_draw_fx)
-	add_child(_fx_layer)
+	_fx = GameFx.new(fx_rng)
+	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
@@ -160,7 +148,6 @@ func _on_minigame_setup() -> void:
 
 	_sync_rigs()
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_seat_leaving(seat_index: int) -> void:
@@ -176,14 +163,13 @@ func _on_minigame_start() -> void:
 
 func _on_minigame_tick(delta: float) -> void:
 	_elapsed += delta
-	_step_fx(delta)
+	_fx.step(delta)
 
 	if _winner_hold_timer >= 0.0:
 		_winner_hold_timer -= delta
 		_step_falling_only(delta)
 		_sync_rigs()
 		queue_redraw()
-		_fx_layer.queue_redraw()
 		if _winner_hold_timer <= 0.0:
 			_finish_round()
 		return
@@ -196,7 +182,6 @@ func _on_minigame_tick(delta: float) -> void:
 	_sync_rigs()
 
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -219,7 +204,7 @@ func _step_slices(delta: float) -> void:
 			if float(s["warn_timer"]) <= 0.0:
 				s["state"] = SliceState.DROPPED
 				s["drop_anim"] = 0.0
-				_trigger_shake(0.18)
+				_fx.shake(0.18, 7.0)
 		elif int(s["state"]) == SliceState.DROPPED:
 			s["drop_anim"] = minf(1.0, float(s["drop_anim"]) + delta / 0.45)
 
@@ -266,13 +251,7 @@ func _step_players(delta: float) -> void:
 				p["dash_cd"] = DASH_COOLDOWN
 				p["dash_active"] = 0.22
 				(p["rig"] as CharacterRig).trigger_squash(Vector2(1.28, 0.76))
-				_bursts.append({
-					"pos": _local_to_world(p["local_pos"]),
-					"radius": 28.0,
-					"age": 0.0,
-					"max_age": 0.24,
-					"color": Palette.MUSTARD,
-				})
+				_fx.ring(_local_to_world(p["local_pos"]), 28.0, Palette.MUSTARD, 0.24)
 
 			p["vel"] = vel
 			p["local_pos"] = (p["local_pos"] as Vector2) + vel * delta
@@ -409,15 +388,9 @@ func _resolve_bumps() -> void:
 			(a["rig"] as CharacterRig).trigger_squash(Vector2(1.24, 0.78))
 			(b["rig"] as CharacterRig).trigger_squash(Vector2(1.24, 0.78))
 			var mid_world: Vector2 = _local_to_world((pos_a + pos_b) * 0.5)
-			_bursts.append({
-				"pos": mid_world,
-				"radius": 44.0 if (a_dash or b_dash) else 32.0,
-				"age": 0.0,
-				"max_age": 0.26,
-				"color": Palette.RED if (a_dash or b_dash) else Palette.MUSTARD,
-			})
+			_fx.ring(mid_world, 44.0 if (a_dash or b_dash) else 32.0, Palette.RED if (a_dash or b_dash) else Palette.MUSTARD, 0.26)
 			if a_dash or b_dash:
-				_trigger_shake(0.14)
+				_fx.shake(0.14, 5.4)
 
 
 func _check_surface_falls() -> void:
@@ -434,21 +407,9 @@ func _check_surface_falls() -> void:
 			var killer: int = int(p["last_bumped_by"])
 			if killer >= 0 and killer != seat_idx and (_elapsed - float(p["last_bump_time"])) <= BUMP_CREDIT_WINDOW:
 				_players[killer]["ko_count"] = int(_players[killer]["ko_count"]) + 1
-				_callouts.append({
-					"pos": _local_to_world(p["local_pos"]) - Vector2(0.0, 26.0),
-					"text": "P%d KO!" % (killer + 1),
-					"color": Palette.RED,
-					"age": 0.0,
-					"max_age": 0.95,
-				})
+				_fx.callout(_local_to_world(p["local_pos"]) - Vector2(0.0, 26.0), "P%d KO!" % (killer + 1), Palette.RED)
 			else:
-				_callouts.append({
-					"pos": _local_to_world(p["local_pos"]) - Vector2(0.0, 26.0),
-					"text": "OUT!",
-					"color": Palette.NAVY,
-					"age": 0.0,
-					"max_age": 0.85,
-				})
+				_fx.callout(_local_to_world(p["local_pos"]) - Vector2(0.0, 26.0), "OUT!", Palette.NAVY, 0.85)
 
 
 func _check_early_finish() -> void:
@@ -461,9 +422,9 @@ func _check_early_finish() -> void:
 		if alive_seats.size() == 1:
 			var w: int = alive_seats[0]
 			(_players[w]["rig"] as CharacterRig).set_pose("win")
-			_winner_banner = "P%d TAKES THE LAST SLICE!" % (w + 1)
+			_fx.banner("P%d TAKES THE LAST SLICE!" % (w + 1), _center)
 		else:
-			_winner_banner = "EVERYONE FELL!"
+			_fx.banner("EVERYONE FELL!", _center)
 
 
 func _is_point_supported(local_pos: Vector2) -> bool:
@@ -520,27 +481,6 @@ func _finish_round() -> void:
 	finish_with_sort_keys(sort_keys)
 
 
-func _trigger_shake(dur: float) -> void:
-	_shake_timer = maxf(_shake_timer, dur)
-
-
-func _step_fx(delta: float) -> void:
-	if _shake_timer > 0.0:
-		_shake_timer = maxf(0.0, _shake_timer - delta)
-		var mag: float = 7.0 * (_shake_timer / 0.18)
-		_shake_offset = Vector2(fx_rng.randf_range(-mag, mag), fx_rng.randf_range(-mag, mag))
-	else:
-		_shake_offset = Vector2.ZERO
-
-	for b in _bursts:
-		b["age"] = float(b["age"]) + delta
-	_bursts = _bursts.filter(func(b) -> bool: return float(b["age"]) < float(b["max_age"]))
-
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
-	_callouts = _callouts.filter(func(c) -> bool: return float(c["age"]) < float(c["max_age"]))
-
-
 func _sync_rigs() -> void:
 	for seat_idx in _seat_order:
 		var p: Dictionary = _players[seat_idx]
@@ -550,7 +490,7 @@ func _sync_rigs() -> void:
 			rig.visible = false
 			continue
 		rig.visible = true
-		var wpos: Vector2 = _local_to_world(p["local_pos"]) + _shake_offset
+		var wpos: Vector2 = _local_to_world(p["local_pos"]) + _fx.shake_offset
 		if st == PlayerState.FALLING:
 			var t: float = clampf(float(p["fall_timer"]) / FALL_DURATION, 0.0, 1.0)
 			rig.position = wpos + Vector2(0.0, t * t * 140.0)
@@ -585,7 +525,7 @@ func _draw() -> void:
 	draw_rect(frame, Palette.NAVY, false, 4.0)
 
 	# Dark pizza peel shadow underneath
-	var c_draw: Vector2 = _center + _shake_offset
+	var c_draw: Vector2 = _center + _fx.shake_offset
 	_draw_ellipse(c_draw + Vector2(0.0, 22.0), PIZZA_RADIUS + 14.0, (PIZZA_RADIUS + 14.0) * Y_SQUASH, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.22))
 	_draw_ellipse(c_draw + Vector2(0.0, 10.0), PIZZA_RADIUS + 6.0, (PIZZA_RADIUS + 6.0) * Y_SQUASH, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.14))
 
@@ -687,27 +627,3 @@ func _draw_ellipse_outline(center: Vector2, rx: float, ry: float, col: Color, wi
 		var a: float = TAU * float(i) / 24.0
 		pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
 	draw_polyline(pts, col, width)
-
-
-func _draw_fx() -> void:
-	var font: Font = Palette.get_display_font()
-	for b in _bursts:
-		var t: float = clampf(float(b["age"]) / float(b["max_age"]), 0.0, 1.0)
-		var col: Color = b["color"]
-		col.a = 1.0 - t
-		var r: float = lerpf(12.0, float(b["radius"]) * 1.45, t)
-		_fx_layer.draw_arc(b["pos"], r, 0.0, TAU, 24, col, 5.0 * (1.0 - t))
-
-	for c in _callouts:
-		var t: float = clampf(float(c["age"]) / float(c["max_age"]), 0.0, 1.0)
-		var col: Color = c["color"]
-		col.a = 1.0 - smoothstep(0.6, 1.0, t)
-		var pos: Vector2 = (c["pos"] as Vector2) + Vector2(0.0, -48.0 * t)
-		_fx_layer.draw_string(font, pos - Vector2(70.0, 0.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, 140.0, 34, col)
-
-	if not _winner_banner.is_empty():
-		var box := Rect2(Vector2(_center.x - 320.0, _center.y - 54.0), Vector2(640.0, 108.0))
-		_fx_layer.draw_rect(box.grow(6.0), Palette.PAPER, true)
-		_fx_layer.draw_rect(box, Palette.RED, true)
-		_fx_layer.draw_rect(box, Palette.NAVY, false, 5.0)
-		_fx_layer.draw_string(font, Vector2(box.position.x, box.position.y + 70.0), _winner_banner, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 48, Palette.PAPER)

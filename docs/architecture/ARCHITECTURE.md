@@ -22,6 +22,7 @@ This project is structured to scale cleanly across **all 104 minigames** in [Par
 3. **Shared Gameplay Primitives (`scripts/shared/`)**
    - Across 104 games, mechanics cluster around a handful of shared systems (top-down/isometric movement + knockback, arena framing, bot input stubs, projectiles, hazards).
    - Keep reusable components under `scripts/shared/` so individual minigame scripts stay small (~100–300 lines focused purely on that round's unique twist).
+   - `GameFx` does screen shake, spreading rings, rising callouts, score cards and the end-of-round banner, on a layer above the characters. A game makes one with `GameFx.new(fx_rng)`, calls `step(delta)` every tick and adds `shake_offset` to what should shake. Don't write those again inside a game.
 
 4. **One Cast, Every Screen (`scenes/components/character_rig.tscn`)**
    - All 12 characters (`data/characters.json`) render from a single procedural geometric rig with exact production inks, navy contours, thin cream edge, accessories, squash/stretch, and seat tags (`P1`–`P8`).

@@ -56,11 +56,7 @@ var _players: Dictionary = {} # seat_idx -> dict
 var _drones: Array[Dictionary] = [] # [{pos: Vector2, vel: Vector2, wobble: float}]
 var _gates: Array[Dictionary] = [] # [{pos, angle, mega, state, timer, trigger_seats}]
 
-var _fx_layer: Node2D
-var _shake_timer: float = 0.0
-var _shake_offset: Vector2 = Vector2.ZERO
-var _bursts: Array[Dictionary] = []
-var _callouts: Array[Dictionary] = []
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
@@ -68,23 +64,17 @@ func _on_minigame_setup() -> void:
 	_elapsed = 0.0
 	_drone_spawn_timer = 0.25
 	_mega_spawned = false
-	_shake_timer = 0.0
-	_shake_offset = Vector2.ZERO
 	_seat_order.clear()
 	_players.clear()
 	_drones.clear()
 	_gates.clear()
-	_bursts.clear()
-	_callouts.clear()
 
 	for child in get_children():
 		child.queue_free()
 
 	z_index = ArenaController.Z_FLOOR
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = ArenaController.Z_EFFECTS
-	_fx_layer.draw.connect(_draw_fx)
-	add_child(_fx_layer)
+	_fx = GameFx.new(fx_rng)
+	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
@@ -133,7 +123,6 @@ func _on_minigame_setup() -> void:
 
 	_sync_rigs()
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_seat_leaving(seat_index: int) -> void:
@@ -147,7 +136,7 @@ func _on_minigame_start() -> void:
 
 func _on_minigame_tick(delta: float) -> void:
 	_elapsed += delta
-	_step_fx(delta)
+	_fx.step(delta)
 
 	var in_surge: bool = _elapsed >= HERDING_PHASE_DURATION
 	if in_surge and not _mega_spawned:
@@ -162,7 +151,6 @@ func _on_minigame_tick(delta: float) -> void:
 	_sync_rigs()
 
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -227,7 +215,7 @@ func _step_players(delta: float) -> void:
 			mover.apply_impulse(bdir * BOOST_IMPULSE)
 			p["boost_cd"] = BOOST_COOLDOWN
 			(p["rig"] as CharacterRig).trigger_squash(Vector2(1.28, 0.76))
-			_bursts.append({"pos": p["pos"], "radius": 30.0, "age": 0.0, "max_age": 0.24, "color": Palette.DARK_TEAL})
+			_fx.ring(p["pos"], 30.0, Palette.DARK_TEAL, 0.24)
 
 		var step_v: Vector2 = mover.step(move_vec, delta)
 		p["pos"] = _clamp_pos((p["pos"] as Vector2) + step_v, PLAYER_RADIUS)
@@ -364,8 +352,8 @@ func _step_drones(delta: float) -> void:
 				(tp["rig"] as CharacterRig).set_pose("loss")
 				(tp["rig"] as CharacterRig).trigger_squash(Vector2(1.26, 0.74))
 				d["pos"] = _clamp_pos(dpos - away * 54.0, DRONE_RADIUS)
-				_bursts.append({"pos": tp["pos"], "radius": 46.0, "age": 0.0, "max_age": 0.30, "color": Palette.RED})
-				_callouts.append({"pos": (tp["pos"] as Vector2) - Vector2(0.0, 44.0), "text": "ZAPPED!", "color": Palette.RED, "age": 0.0, "max_age": 0.75})
+				_fx.ring(tp["pos"], 46.0, Palette.RED)
+				_fx.callout((tp["pos"] as Vector2) - Vector2(0.0, 44.0), "ZAPPED!", Palette.RED, 0.75)
 
 
 func _step_gates(delta: float) -> void:
@@ -413,7 +401,7 @@ func _detonate_gate(g: Dictionary) -> void:
 	for d in _drones:
 		if gpos.distance_to(d["pos"]) <= GATE_BLAST_RADIUS:
 			blasted += 1
-			_bursts.append({"pos": d["pos"], "radius": 26.0, "age": 0.0, "max_age": 0.28, "color": Palette.RED})
+			_fx.ring(d["pos"], 26.0, Palette.RED, 0.28)
 		else:
 			survivors.append(d)
 	_drones = survivors
@@ -432,22 +420,10 @@ func _detonate_gate(g: Dictionary) -> void:
 				(_players[seat_idx]["rig"] as CharacterRig).trigger_squash(Vector2(0.84, 1.24))
 
 		var tag_txt: String = "SPLIT +%d!" % total_pts if n > 1 else "+%d!" % total_pts
-		_callouts.append({
-			"pos": gpos - Vector2(0.0, 24.0),
-			"text": tag_txt,
-			"color": Palette.RED if bool(g["mega"]) else Palette.DARK_TEAL,
-			"age": 0.0,
-			"max_age": 0.95,
-		})
-		_shake_timer = 0.20
+		_fx.callout(gpos - Vector2(0.0, 24.0), tag_txt, Palette.RED if bool(g["mega"]) else Palette.DARK_TEAL)
+		_fx.shake(0.2, 7.0)
 
-	_bursts.append({
-		"pos": gpos,
-		"radius": GATE_BLAST_RADIUS * 0.72,
-		"age": 0.0,
-		"max_age": 0.36,
-		"color": Palette.RED if bool(g["mega"]) else Palette.MUSTARD,
-	})
+	_fx.ring(gpos, GATE_BLAST_RADIUS * 0.72, Palette.RED if bool(g["mega"]) else Palette.MUSTARD, 0.36)
 
 	g["state"] = "COOLDOWN"
 	g["timer"] = GATE_RESPAWN_SEC
@@ -499,28 +475,11 @@ func _clamp_pos(pos: Vector2, pad: float) -> Vector2:
 	)
 
 
-func _step_fx(delta: float) -> void:
-	if _shake_timer > 0.0:
-		_shake_timer = maxf(0.0, _shake_timer - delta)
-		var mag: float = 7.0 * (_shake_timer / 0.20)
-		_shake_offset = Vector2(fx_rng.randf_range(-mag, mag), fx_rng.randf_range(-mag, mag))
-	else:
-		_shake_offset = Vector2.ZERO
-
-	for b in _bursts:
-		b["age"] = float(b["age"]) + delta
-	_bursts = _bursts.filter(func(b) -> bool: return float(b["age"]) < float(b["max_age"]))
-
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
-	_callouts = _callouts.filter(func(c) -> bool: return float(c["age"]) < float(c["max_age"]))
-
-
 func _sync_rigs() -> void:
 	for seat_idx in _seat_order:
 		var p: Dictionary = _players[seat_idx]
 		var rig: CharacterRig = p["rig"]
-		var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+		var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 		rig.position = pos
 		rig.z_index = ArenaController.character_z(pos.y)
 		if int(p["state"]) == PlayerState.STUNNED:
@@ -539,8 +498,8 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, vp), Palette.PAPER, true)
 
 	var outer: Rect2 = _arena_rect.grow(WALL_PAD)
-	outer.position += _shake_offset
-	var inner := Rect2(_arena_rect.position + _shake_offset, _arena_rect.size)
+	outer.position += _fx.shake_offset
+	var inner := Rect2(_arena_rect.position + _fx.shake_offset, _arena_rect.size)
 
 	draw_rect(outer, Palette.DARK_TEAL, true)
 	draw_rect(outer, Palette.NAVY, false, 5.0)
@@ -563,7 +522,7 @@ func _draw() -> void:
 		var st: String = str(g["state"])
 		if st == "COOLDOWN":
 			continue
-		var gpos: Vector2 = (g["pos"] as Vector2) + _shake_offset
+		var gpos: Vector2 = (g["pos"] as Vector2) + _fx.shake_offset
 		var ang: float = float(g["angle"])
 		var is_mega: bool = bool(g["mega"])
 		var half_seg := Vector2(cos(ang), sin(ang)) * (GATE_LENGTH * 0.5)
@@ -593,7 +552,7 @@ func _draw() -> void:
 
 	# Draw Swarm Drones (crisp Navy-outlined Red diamond drones)
 	for d in _drones:
-		var dpos: Vector2 = (d["pos"] as Vector2) + _shake_offset
+		var dpos: Vector2 = (d["pos"] as Vector2) + _fx.shake_offset
 		var vel: Vector2 = d["vel"]
 		var fwd: Vector2 = vel.normalized() if vel.length() > 1.0 else Vector2.RIGHT
 		var side := Vector2(-fwd.y, fwd.x)
@@ -613,7 +572,7 @@ func _draw() -> void:
 	for seat_idx in _seat_order:
 		var p: Dictionary = _players[seat_idx]
 		if float(p["shield"]) > 0.0:
-			var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+			var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 			draw_arc(pos + Vector2(0.0, 14.0), 50.0, 0.0, TAU, 24, Color(Palette.LIGHT_TEAL.r, Palette.LIGHT_TEAL.g, Palette.LIGHT_TEAL.b, 0.7), 4.0)
 
 	if _elapsed >= HERDING_PHASE_DURATION:
@@ -623,20 +582,3 @@ func _draw() -> void:
 		draw_string(font, Vector2(pill.position.x, pill.position.y + 31.0), "SWARM SURGE! 2X GATE", HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 24, Palette.PAPER)
 
 	draw_rect(inner, Palette.NAVY, false, 4.0)
-
-
-func _draw_fx() -> void:
-	var font: Font = Palette.get_display_font()
-	for b in _bursts:
-		var t: float = clampf(float(b["age"]) / float(b["max_age"]), 0.0, 1.0)
-		var col: Color = b["color"]
-		col.a = 1.0 - t
-		var r: float = lerpf(12.0, float(b["radius"]) * 1.4, t)
-		_fx_layer.draw_arc(b["pos"], r, 0.0, TAU, 28, col, 6.0 * (1.0 - t))
-
-	for c in _callouts:
-		var t: float = clampf(float(c["age"]) / float(c["max_age"]), 0.0, 1.0)
-		var col: Color = c["color"]
-		col.a = 1.0 - smoothstep(0.6, 1.0, t)
-		var pos: Vector2 = (c["pos"] as Vector2) + Vector2(0.0, -48.0 * t)
-		_fx_layer.draw_string(font, pos - Vector2(90.0, 0.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, 180.0, 36, col)

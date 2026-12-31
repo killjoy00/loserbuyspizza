@@ -52,9 +52,7 @@ var _seat_order: Array[int] = []
 var _players: Dictionary = {} # seat_idx -> dict
 var _npcs: Array[Dictionary] = []
 
-var _fx_layer: Node2D
-var _bursts: Array[Dictionary] = []
-var _callouts: Array[Dictionary] = []
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
@@ -65,17 +63,14 @@ func _on_minigame_setup() -> void:
 	_seat_order.clear()
 	_players.clear()
 	_npcs.clear()
-	_bursts.clear()
-	_callouts.clear()
 
 	for child in get_children():
 		child.queue_free()
 
 	z_index = ArenaController.Z_FLOOR
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = ArenaController.Z_EFFECTS
-	_fx_layer.draw.connect(_draw_fx)
-	add_child(_fx_layer)
+	_fx = GameFx.new(fx_rng)
+	_fx.draw.connect(_draw_fx)
+	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
@@ -168,7 +163,6 @@ func _on_minigame_setup() -> void:
 
 	_sync_rigs()
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_seat_leaving(seat_index: int) -> void:
@@ -181,7 +175,7 @@ func _on_minigame_start() -> void:
 
 func _on_minigame_tick(delta: float) -> void:
 	_elapsed += delta
-	_step_fx(delta)
+	_fx.step(delta)
 
 	var in_last_call: bool = _elapsed >= BLEND_PHASE_DURATION
 	_step_npcs(delta, in_last_call)
@@ -189,7 +183,6 @@ func _on_minigame_tick(delta: float) -> void:
 	_sync_rigs()
 
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 	if _checkout_count >= _seat_order.size():
 		_finish_round()
@@ -274,13 +267,7 @@ func _step_players(delta: float, in_last_call: bool) -> void:
 			p["dust_cd"] = float(p["dust_cd"]) - delta
 			if float(p["dust_cd"]) <= 0.0:
 				p["dust_cd"] = 0.14
-				_bursts.append({
-					"pos": pos + Vector2(0.0, 44.0),
-					"radius": 18.0,
-					"age": 0.0,
-					"max_age": 0.28,
-					"color": Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.35),
-				})
+				_fx.ring(pos + Vector2(0.0, 44.0), 18.0, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.35), 0.28)
 
 		if want_freeze and int(p["freeze_uses"]) > 0:
 			pending_shots.append(seat_idx)
@@ -303,13 +290,7 @@ func _step_players(delta: float, in_last_call: bool) -> void:
 			rig.show_seat_tag = true
 			rig.set_pose("win")
 			rig.trigger_squash(Vector2(0.84, 1.24))
-			_callouts.append({
-				"pos": pos - Vector2(0.0, 56.0),
-				"text": "P%d OUT!" % (seat_idx + 1),
-				"color": Palette.DARK_TEAL,
-				"age": 0.0,
-				"max_age": 1.15,
-			})
+			_fx.callout(pos - Vector2(0.0, 56.0), "P%d OUT!" % (seat_idx + 1), Palette.DARK_TEAL, 1.15)
 
 	# Resolve all freeze shots on the same tick
 	for shooter_idx in pending_shots:
@@ -399,13 +380,13 @@ func _fire_freeze_shot(shooter_idx: int) -> void:
 		rig.show_seat_tag = true
 		rig.set_pose("loss")
 		rig.trigger_squash(Vector2(1.26, 0.76))
-		_bursts.append({"pos": victim["pos"], "radius": 66.0, "age": 0.0, "max_age": 0.36, "color": Palette.LIGHT_TEAL})
-		_callouts.append({"pos": (victim["pos"] as Vector2) - Vector2(0.0, 56.0), "text": "FROZEN!", "color": Palette.LIGHT_TEAL, "age": 0.0, "max_age": 1.0})
+		_fx.ring(victim["pos"], 66.0, Palette.LIGHT_TEAL, 0.36)
+		_fx.callout((victim["pos"] as Vector2) - Vector2(0.0, 56.0), "FROZEN!", Palette.LIGHT_TEAL, 1.0)
 	elif best_npc_d < FREEZE_RANGE:
-		_bursts.append({"pos": best_npc_pos, "radius": 44.0, "age": 0.0, "max_age": 0.30, "color": Palette.MUSTARD})
-		_callouts.append({"pos": best_npc_pos - Vector2(0.0, 52.0), "text": "GUEST!", "color": Palette.NAVY, "age": 0.0, "max_age": 0.90})
+		_fx.ring(best_npc_pos, 44.0, Palette.MUSTARD)
+		_fx.callout(best_npc_pos - Vector2(0.0, 52.0), "GUEST!", Palette.NAVY, 0.9)
 	else:
-		_callouts.append({"pos": spos - Vector2(0.0, 52.0), "text": "MISS!", "color": Palette.RED, "age": 0.0, "max_age": 0.80})
+		_fx.callout(spos - Vector2(0.0, 52.0), "MISS!", Palette.RED, 0.8)
 
 
 func _finish_round() -> void:
@@ -417,16 +398,6 @@ func _finish_round() -> void:
 		var x_prog: float = float((p["pos"] as Vector2).x)
 		sort_keys[seat_idx] = [checked_out, inv_time, x_prog]
 	finish_with_sort_keys(sort_keys)
-
-
-func _step_fx(delta: float) -> void:
-	for b in _bursts:
-		b["age"] = float(b["age"]) + delta
-	_bursts = _bursts.filter(func(b) -> bool: return float(b["age"]) < float(b["max_age"]))
-
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
-	_callouts = _callouts.filter(func(c) -> bool: return float(c["age"]) < float(c["max_age"]))
 
 
 func _sync_rigs() -> void:
@@ -506,20 +477,6 @@ func _draw_fx() -> void:
 		var p: Dictionary = _players[seat_idx]
 		if int(p["state"]) == PlayerState.FROZEN:
 			var pos: Vector2 = p["pos"]
-			_fx_layer.draw_circle(pos + Vector2(0.0, 32.0), 54.0, Color(Palette.LIGHT_TEAL.r, Palette.LIGHT_TEAL.g, Palette.LIGHT_TEAL.b, 0.28))
-			_fx_layer.draw_arc(pos + Vector2(0.0, 32.0), 54.0, 0.0, TAU, 28, Palette.LIGHT_TEAL, 5.0)
-			_fx_layer.draw_string(font, pos + Vector2(-50.0, -96.0), "%.1fs" % float(p["freeze_timer"]), HORIZONTAL_ALIGNMENT_CENTER, 100.0, 26, Palette.NAVY)
-
-	for b in _bursts:
-		var t: float = clampf(float(b["age"]) / float(b["max_age"]), 0.0, 1.0)
-		var col: Color = b["color"]
-		col.a = col.a * (1.0 - t)
-		var r: float = lerpf(10.0, float(b["radius"]) * 1.35, t)
-		_fx_layer.draw_arc(b["pos"], r, 0.0, TAU, 20, col, 4.5 * (1.0 - t))
-
-	for c in _callouts:
-		var t: float = clampf(float(c["age"]) / float(c["max_age"]), 0.0, 1.0)
-		var col: Color = c["color"]
-		col.a = 1.0 - smoothstep(0.6, 1.0, t)
-		var pos: Vector2 = (c["pos"] as Vector2) + Vector2(0.0, -40.0 * t)
-		_fx_layer.draw_string(font, pos - Vector2(80.0, 0.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, 160.0, 32, col)
+			_fx.draw_circle(pos + Vector2(0.0, 32.0), 54.0, Color(Palette.LIGHT_TEAL.r, Palette.LIGHT_TEAL.g, Palette.LIGHT_TEAL.b, 0.28))
+			_fx.draw_arc(pos + Vector2(0.0, 32.0), 54.0, 0.0, TAU, 28, Palette.LIGHT_TEAL, 5.0)
+			_fx.draw_string(font, pos + Vector2(-50.0, -96.0), "%.1fs" % float(p["freeze_timer"]), HORIZONTAL_ALIGNMENT_CENTER, 100.0, 26, Palette.NAVY)

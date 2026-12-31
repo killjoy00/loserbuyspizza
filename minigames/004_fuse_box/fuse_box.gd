@@ -55,35 +55,25 @@ var _charges: Array[Dictionary] = [] # [{owner, cell, fuse, max_fuse, range_hops
 var _blasts: Array[Dictionary] = [] # [{owner, cells: Dictionary, timer, ko_pts, hit_seats}]
 var _preview_cells: Dictionary = {} # Vector2i -> true
 
-var _fx_layer: Node2D
-var _shake_timer: float = 0.0
-var _shake_offset: Vector2 = Vector2.ZERO
-var _bursts: Array[Dictionary] = []
-var _callouts: Array[Dictionary] = []
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
 	fx_rng.seed = rng_seed ^ 0x004F05E
 	_elapsed = 0.0
-	_shake_timer = 0.0
-	_shake_offset = Vector2.ZERO
 	_grid.clear()
 	_seat_order.clear()
 	_players.clear()
 	_charges.clear()
 	_blasts.clear()
 	_preview_cells.clear()
-	_bursts.clear()
-	_callouts.clear()
 
 	for child in get_children():
 		child.queue_free()
 
 	z_index = ArenaController.Z_FLOOR
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = ArenaController.Z_EFFECTS
-	_fx_layer.draw.connect(_draw_fx)
-	add_child(_fx_layer)
+	_fx = GameFx.new(fx_rng)
+	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
@@ -142,7 +132,6 @@ func _on_minigame_setup() -> void:
 
 	_sync_rigs()
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_seat_leaving(seat_index: int) -> void:
@@ -157,7 +146,7 @@ func _on_minigame_start() -> void:
 
 func _on_minigame_tick(delta: float) -> void:
 	_elapsed += delta
-	_step_fx(delta)
+	_fx.step(delta)
 
 	var in_hv: bool = _elapsed >= MAIN_PHASE_DURATION
 	_recompute_preview_cells()
@@ -168,7 +157,6 @@ func _on_minigame_tick(delta: float) -> void:
 	_sync_rigs()
 
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -272,7 +260,7 @@ func _step_players(delta: float, in_hv: bool) -> void:
 		if bool(inp["rotate"]) and float(p["rotate_cd"]) <= 0.0:
 			p["rotate_cd"] = ROTATE_COOLDOWN
 			(_grid[my_cell.y] as Array)[my_cell.x] = _rotate_mask_cw(int((_grid[my_cell.y] as Array)[my_cell.x]))
-			_bursts.append({"pos": _tile_center(my_cell), "radius": 38.0, "age": 0.0, "max_age": 0.22, "color": Palette.MUSTARD})
+			_fx.ring(_tile_center(my_cell), 38.0, Palette.MUSTARD, 0.22)
 
 
 func _read_player_input(p: Dictionary) -> Dictionary:
@@ -356,8 +344,8 @@ func _step_charges(delta: float, in_hv: bool) -> void:
 			"ko_pts": ko_pts,
 			"hit_seats": {},
 		})
-		_shake_timer = 0.18
-		_bursts.append({"pos": _tile_center(ch["cell"]), "radius": 72.0, "age": 0.0, "max_age": 0.34, "color": Palette.RED})
+		_fx.shake(0.18)
+		_fx.ring(_tile_center(ch["cell"]), 72.0, Palette.RED, 0.34)
 
 		# Chain-detonate any other charges sitting on this live blast path!
 		var still_kept: Array[Dictionary] = []
@@ -389,13 +377,13 @@ func _step_blasts(delta: float) -> void:
 				p["state"] = PlayerState.RESPAWNING
 				p["respawn_timer"] = RESPAWN_DURATION
 				(p["rig"] as CharacterRig).visible = false
-				_bursts.append({"pos": p["pos"], "radius": 58.0, "age": 0.0, "max_age": 0.30, "color": Palette.MUSTARD})
+				_fx.ring(p["pos"], 58.0, Palette.MUSTARD)
 				if owner_idx != sidx and _players.has(owner_idx):
 					add_seat_score(owner_idx, ko_pts)
 					(_players[owner_idx]["rig"] as CharacterRig).trigger_squash(Vector2(0.84, 1.24))
-					_callouts.append({"pos": (p["pos"] as Vector2) - Vector2(0.0, 34.0), "text": "P%d +%d!" % [owner_idx + 1, ko_pts], "color": Palette.RED, "age": 0.0, "max_age": 0.95})
+					_fx.callout((p["pos"] as Vector2) - Vector2(0.0, 34.0), "P%d +%d!" % [owner_idx + 1, ko_pts], Palette.RED)
 				else:
-					_callouts.append({"pos": (p["pos"] as Vector2) - Vector2(0.0, 34.0), "text": "ZAPPED!", "color": Palette.NAVY, "age": 0.0, "max_age": 0.85})
+					_fx.callout((p["pos"] as Vector2) - Vector2(0.0, 34.0), "ZAPPED!", Palette.NAVY, 0.85)
 
 		bl["timer"] = float(bl["timer"]) - delta
 		if float(bl["timer"]) > 0.0:
@@ -459,21 +447,6 @@ func _world_to_cell(pos: Vector2) -> Vector2i:
 	)
 
 
-func _step_fx(delta: float) -> void:
-	if _shake_timer > 0.0:
-		_shake_timer = maxf(0.0, _shake_timer - delta)
-		var mag: float = 6.5 * (_shake_timer / 0.18)
-		_shake_offset = Vector2(fx_rng.randf_range(-mag, mag), fx_rng.randf_range(-mag, mag))
-	else:
-		_shake_offset = Vector2.ZERO
-	for b in _bursts:
-		b["age"] = float(b["age"]) + delta
-	_bursts = _bursts.filter(func(b) -> bool: return float(b["age"]) < float(b["max_age"]))
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
-	_callouts = _callouts.filter(func(c) -> bool: return float(c["age"]) < float(c["max_age"]))
-
-
 func _sync_rigs() -> void:
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
@@ -482,7 +455,7 @@ func _sync_rigs() -> void:
 			rig.visible = false
 			continue
 		rig.visible = true
-		var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+		var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 		rig.position = pos
 		rig.z_index = ArenaController.character_z(pos.y)
 		rig.modulate = Color(1.0, 1.0, 1.0, 0.80) if float(p["shield"]) > 0.0 else Color.WHITE
@@ -495,7 +468,7 @@ func _draw() -> void:
 	var font: Font = Palette.get_display_font()
 	draw_rect(Rect2(Vector2.ZERO, vp), Palette.PAPER, true)
 
-	var inner := Rect2(_board_origin + _shake_offset, _board_rect.size)
+	var inner := Rect2(_board_origin + _fx.shake_offset, _board_rect.size)
 	draw_rect(inner.grow(WALL_PAD), Palette.NAVY, true)
 	draw_rect(inner, Palette.PAPER, true)
 
@@ -511,7 +484,7 @@ func _draw() -> void:
 	for r in range(GRID_ROWS):
 		for c in range(GRID_COLS):
 			var cell := Vector2i(c, r)
-			var ctr: Vector2 = _tile_center(cell) + _shake_offset
+			var ctr: Vector2 = _tile_center(cell) + _fx.shake_offset
 			var tr := Rect2(ctr - Vector2(half, half), Vector2(TILE_SIZE, TILE_SIZE))
 			var is_blast: bool = blasting_cells.has(cell)
 			var is_prev: bool = _preview_cells.has(cell)
@@ -541,7 +514,7 @@ func _draw() -> void:
 
 	# Armed electrical charges
 	for ch in _charges:
-		var cp: Vector2 = _tile_center(ch["cell"]) + _shake_offset
+		var cp: Vector2 = _tile_center(ch["cell"]) + _fx.shake_offset
 		var frac: float = clampf(float(ch["fuse"]) / maxf(0.1, float(ch["max_fuse"])), 0.0, 1.0)
 		draw_circle(cp, CHARGE_RADIUS, ch["color"])
 		draw_arc(cp, CHARGE_RADIUS, 0.0, TAU, 20, Palette.NAVY, 4.0)
@@ -555,18 +528,3 @@ func _draw() -> void:
 		draw_string(font, Vector2(badge.position.x, badge.position.y + 29.0), "HIGH VOLTAGE! 2X KO", HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 24, Palette.PAPER)
 
 	draw_rect(inner, Palette.NAVY, false, 4.5)
-
-
-func _draw_fx() -> void:
-	var font: Font = Palette.get_display_font()
-	for b in _bursts:
-		var t: float = clampf(float(b["age"]) / float(b["max_age"]), 0.0, 1.0)
-		var col: Color = b["color"]
-		col.a = 1.0 - t
-		_fx_layer.draw_arc(b["pos"], lerpf(14.0, float(b["radius"]) * 1.4, t), 0.0, TAU, 20, col, 5.5 * (1.0 - t))
-	for c in _callouts:
-		var t: float = clampf(float(c["age"]) / float(c["max_age"]), 0.0, 1.0)
-		var col: Color = c["color"]
-		col.a = 1.0 - smoothstep(0.6, 1.0, t)
-		var pos: Vector2 = (c["pos"] as Vector2) + Vector2(0.0, -44.0 * t)
-		_fx_layer.draw_string(font, pos - Vector2(85.0, 0.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, 170.0, 34, col)

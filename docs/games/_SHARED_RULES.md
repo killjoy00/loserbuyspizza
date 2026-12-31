@@ -26,7 +26,7 @@ Every world entity uses strictly separated `z_index` bands so lower grounded cha
 | Characters | `100–299` | Active arena characters, Y-sorted and clamped: `clampi(100 + int(world_y * 0.18), 100, 299)` |
 | Foreground | `300` | Perimeter / aiming / foreground props & overlays |
 | Airborne | `400` | Jumping, launching, gliding, or splashing-in characters |
-| Effects | `500` | Flat cutout bursts, splashes, and rising score callouts |
+| Effects | `500` | Flat cutout bursts, splashes, and rising score callouts. Use [`GameFx`](../../scripts/shared/game_fx.gd), it already sits here |
 | HUD | Own `CanvasLayer` | Stopwatch, intro ribbon, bottom `SeatPlate` bar |
 
 ## 4. Visual Safety Limit

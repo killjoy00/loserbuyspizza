@@ -81,11 +81,7 @@ var _players: Dictionary = {} # seat_idx -> dict
 var _lit_doors: Array[Dictionary] = [] # [{cell: Vector2i, pos: Vector2, ttl: float}]
 var _vent_cells: Dictionary = {} # Vector2i -> partner Vector2i
 
-var _fx_layer: Node2D
-var _shake_timer: float = 0.0
-var _shake_offset: Vector2 = Vector2.ZERO
-var _bursts: Array[Dictionary] = []
-var _callouts: Array[Dictionary] = []
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
@@ -93,23 +89,18 @@ func _on_minigame_setup() -> void:
 	_elapsed = 0.0
 	_thief_stall_timer = 0.0
 	_thief_disconnect_timer = 0.0
-	_shake_timer = 0.0
-	_shake_offset = Vector2.ZERO
 	_seat_order.clear()
 	_players.clear()
 	_lit_doors.clear()
 	_vent_cells.clear()
-	_bursts.clear()
-	_callouts.clear()
 
 	for child in get_children():
 		child.queue_free()
 
 	z_index = ArenaController.Z_FLOOR
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = ArenaController.Z_EFFECTS
-	_fx_layer.draw.connect(_draw_fx)
-	add_child(_fx_layer)
+	_fx = GameFx.new(fx_rng)
+	_fx.draw.connect(_draw_fx)
+	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
@@ -177,7 +168,6 @@ func _on_minigame_setup() -> void:
 
 	_sync_rigs()
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_seat_leaving(seat_index: int) -> void:
@@ -191,7 +181,7 @@ func _on_minigame_start() -> void:
 
 func _on_minigame_tick(delta: float) -> void:
 	_elapsed += delta
-	_step_fx(delta)
+	_fx.step(delta)
 
 	var in_final: bool = _elapsed >= CHASE_PHASE_DURATION
 	var desired_doors: int = FINAL_LIT_DOOR_COUNT if in_final else LIT_DOOR_COUNT
@@ -207,7 +197,6 @@ func _on_minigame_tick(delta: float) -> void:
 	_sync_rigs()
 
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -384,20 +373,8 @@ func _check_thief_doors_and_vents() -> void:
 			add_seat_score(_thief_seat, DOOR_POINTS)
 			_thief_stall_timer = 0.0
 			(thief["rig"] as CharacterRig).trigger_squash(Vector2(0.84, 1.24))
-			_bursts.append({
-				"pos": d["pos"],
-				"radius": 58.0,
-				"age": 0.0,
-				"max_age": 0.34,
-				"color": Palette.MUSTARD,
-			})
-			_callouts.append({
-				"pos": (d["pos"] as Vector2) - Vector2(0.0, 24.0),
-				"text": "+%d" % DOOR_POINTS,
-				"color": Palette.DARK_TEAL,
-				"age": 0.0,
-				"max_age": 0.85,
-			})
+			_fx.ring(d["pos"], 58.0, Palette.MUSTARD, 0.34)
+			_fx.callout((d["pos"] as Vector2) - Vector2(0.0, 24.0), "+%d" % DOOR_POINTS, Palette.DARK_TEAL, 0.85)
 			_lit_doors[i] = _make_lit_door(d["pos"], DOOR_MIN_RELOCATE_DIST)
 			break
 
@@ -410,8 +387,8 @@ func _check_thief_doors_and_vents() -> void:
 				var dest_pos: Vector2 = _maze.tile_center(dest_cell)
 				thief["pos"] = dest_pos
 				thief["vent_cd"] = VENT_COOLDOWN
-				_bursts.append({"pos": vpos, "radius": 44.0, "age": 0.0, "max_age": 0.30, "color": Palette.NAVY})
-				_bursts.append({"pos": dest_pos, "radius": 44.0, "age": 0.0, "max_age": 0.30, "color": Palette.MUSTARD})
+				_fx.ring(vpos, 44.0, Palette.NAVY)
+				_fx.ring(dest_pos, 44.0, Palette.MUSTARD)
 				break
 
 
@@ -488,9 +465,9 @@ func _transfer_thief(old_seat: int, new_seat: int, label_txt: String) -> void:
 	_thief_seat = new_seat
 	_thief_stall_timer = 0.0
 	_thief_disconnect_timer = 0.0
-	_shake_timer = 0.20
-	_bursts.append({"pos": new_p["pos"], "radius": 68.0, "age": 0.0, "max_age": 0.34, "color": Palette.RED})
-	_callouts.append({"pos": (new_p["pos"] as Vector2) - Vector2(0.0, 40.0), "text": label_txt, "color": Palette.RED, "age": 0.0, "max_age": 0.95})
+	_fx.shake(0.2)
+	_fx.ring(new_p["pos"], 68.0, Palette.RED, 0.34)
+	_fx.callout((new_p["pos"] as Vector2) - Vector2(0.0, 40.0), label_txt, Palette.RED)
 
 
 func _spawn_lit_door(ref_pos: Vector2, min_dist: float) -> void:
@@ -523,28 +500,11 @@ func _make_lit_door(ref_pos: Vector2, min_dist: float) -> Dictionary:
 	}
 
 
-func _step_fx(delta: float) -> void:
-	if _shake_timer > 0.0:
-		_shake_timer = maxf(0.0, _shake_timer - delta)
-		var mag: float = 6.5 * (_shake_timer / 0.20)
-		_shake_offset = Vector2(fx_rng.randf_range(-mag, mag), fx_rng.randf_range(-mag, mag))
-	else:
-		_shake_offset = Vector2.ZERO
-
-	for b in _bursts:
-		b["age"] = float(b["age"]) + delta
-	_bursts = _bursts.filter(func(b) -> bool: return float(b["age"]) < float(b["max_age"]))
-
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
-	_callouts = _callouts.filter(func(c) -> bool: return float(c["age"]) < float(c["max_age"]))
-
-
 func _sync_rigs() -> void:
 	for seat_idx in _seat_order:
 		var p: Dictionary = _players[seat_idx]
 		var rig: CharacterRig = p["rig"]
-		var wpos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+		var wpos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 		rig.position = wpos
 		var role: int = int(p["role"])
 		if role == RoleState.THIEF_PHASE:
@@ -562,8 +522,8 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, vp), Palette.PAPER, true)
 
 	var mrect: Rect2 = _maze.maze_rect()
-	var outer := Rect2(mrect.position - Vector2(WALL_BORDER, WALL_BORDER) + _shake_offset, mrect.size + Vector2(WALL_BORDER * 2.0, WALL_BORDER * 2.0))
-	var inner := Rect2(mrect.position + _shake_offset, mrect.size)
+	var outer := Rect2(mrect.position - Vector2(WALL_BORDER, WALL_BORDER) + _fx.shake_offset, mrect.size + Vector2(WALL_BORDER * 2.0, WALL_BORDER * 2.0))
+	var inner := Rect2(mrect.position + _fx.shake_offset, mrect.size)
 
 	# Outer wall frame
 	draw_rect(outer, Palette.DARK_TEAL, true)
@@ -586,7 +546,7 @@ func _draw() -> void:
 			if not _maze.is_wall(cell):
 				continue
 			var wr: Rect2 = _maze.tile_rect(cell)
-			wr.position += _shake_offset
+			wr.position += _fx.shake_offset
 			var pad_r: Rect2 = wr.grow(-6.0)
 			draw_rect(Rect2(pad_r.position + Vector2(5.0, 5.0), pad_r.size), Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.16), true)
 			draw_rect(pad_r, Palette.LIGHT_TEAL, true)
@@ -597,7 +557,7 @@ func _draw() -> void:
 	var font: Font = Palette.get_display_font()
 	var thief_vent_ready: bool = _players.has(_thief_seat) and float(_players[_thief_seat]["vent_cd"]) <= 0.0
 	for vcell in _vent_cells.keys():
-		var vpos: Vector2 = _maze.tile_center(vcell) + _shake_offset
+		var vpos: Vector2 = _maze.tile_center(vcell) + _fx.shake_offset
 		var vrect := Rect2(vpos - Vector2(36.0, 36.0), Vector2(72.0, 72.0))
 		draw_rect(vrect, Palette.NAVY, true)
 		var bar_col: Color = Palette.MUSTARD if thief_vent_ready else Color(Palette.PAPER.r, Palette.PAPER.g, Palette.PAPER.b, 0.35)
@@ -611,7 +571,7 @@ func _draw() -> void:
 	var in_final: bool = _elapsed >= CHASE_PHASE_DURATION
 	var pulse_red: bool = in_final and sin(_elapsed * TAU * flash_hz(DOOR_PULSE_HZ)) >= 0.0
 	for d in _lit_doors:
-		var dpos: Vector2 = (d["pos"] as Vector2) + _shake_offset
+		var dpos: Vector2 = (d["pos"] as Vector2) + _fx.shake_offset
 		var d_col: Color = Palette.RED if pulse_red else Palette.MUSTARD
 		draw_circle(dpos, DOOR_RADIUS, d_col)
 		draw_arc(dpos, DOOR_RADIUS, 0.0, TAU, 28, Palette.NAVY, 4.5)
@@ -622,7 +582,7 @@ func _draw() -> void:
 	# Floor role rings underneath players
 	for seat_idx in _seat_order:
 		var p: Dictionary = _players[seat_idx]
-		var wpos: Vector2 = (p["pos"] as Vector2) + _shake_offset + Vector2(0.0, 38.0)
+		var wpos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset + Vector2(0.0, 38.0)
 		var role: int = int(p["role"])
 		if role == RoleState.THIEF or role == RoleState.THIEF_PHASE:
 			var ring_col: Color = Palette.MUSTARD if role == RoleState.THIEF_PHASE else Palette.RED
@@ -639,27 +599,13 @@ func _draw_fx() -> void:
 	# Draw THIEF crown & loot bag badge above the active thief
 	if _players.has(_thief_seat):
 		var tp: Dictionary = _players[_thief_seat]
-		var wpos: Vector2 = (tp["pos"] as Vector2) + _shake_offset
+		var wpos: Vector2 = (tp["pos"] as Vector2) + _fx.shake_offset
 		var is_phase: bool = int(tp["role"]) == RoleState.THIEF_PHASE
 		var tag_txt: String = "PHASE!" if is_phase else "THIEF"
 		var badge := Rect2(wpos + Vector2(-46.0, -138.0), Vector2(92.0, 26.0))
-		_fx_layer.draw_rect(badge, Palette.MUSTARD if is_phase else Palette.RED, true)
-		_fx_layer.draw_rect(badge, Palette.NAVY, false, 3.0)
-		_fx_layer.draw_string(font, Vector2(badge.position.x, badge.position.y + 21.0), tag_txt, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 22, Palette.NAVY if is_phase else Palette.PAPER)
+		_fx.draw_rect(badge, Palette.MUSTARD if is_phase else Palette.RED, true)
+		_fx.draw_rect(badge, Palette.NAVY, false, 3.0)
+		_fx.draw_string(font, Vector2(badge.position.x, badge.position.y + 21.0), tag_txt, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 22, Palette.NAVY if is_phase else Palette.PAPER)
 		# Mustard loot bag icon at hip
-		_fx_layer.draw_circle(wpos + Vector2(36.0, 14.0), 16.0, Palette.MUSTARD)
-		_fx_layer.draw_arc(wpos + Vector2(36.0, 14.0), 16.0, 0.0, TAU, 16, Palette.NAVY, 3.0)
-
-	for b in _bursts:
-		var t: float = clampf(float(b["age"]) / float(b["max_age"]), 0.0, 1.0)
-		var col: Color = b["color"]
-		col.a = 1.0 - t
-		var r: float = lerpf(14.0, float(b["radius"]) * 1.4, t)
-		_fx_layer.draw_arc(b["pos"], r, 0.0, TAU, 24, col, 5.5 * (1.0 - t))
-
-	for c in _callouts:
-		var t: float = clampf(float(c["age"]) / float(c["max_age"]), 0.0, 1.0)
-		var col: Color = c["color"]
-		col.a = 1.0 - smoothstep(0.6, 1.0, t)
-		var pos: Vector2 = (c["pos"] as Vector2) + Vector2(0.0, -44.0 * t)
-		_fx_layer.draw_string(font, pos - Vector2(80.0, 0.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, 160.0, 34, col)
+		_fx.draw_circle(wpos + Vector2(36.0, 14.0), 16.0, Palette.MUSTARD)
+		_fx.draw_arc(wpos + Vector2(36.0, 14.0), 16.0, 0.0, TAU, 16, Palette.NAVY, 3.0)

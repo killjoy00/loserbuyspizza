@@ -51,7 +51,6 @@ var _elapsed: float = 0.0
 var _cart_pos_t: float = 0.5 # 0.0 = Red (left) win, 1.0 = Teal (right) win
 var _extra_crate_spawned: bool = false
 var _winner_team: int = -1
-var _win_banner: String = ""
 var _win_hold_timer: float = -1.0
 
 var _crates_delivered: Dictionary = {0: 0, 1: 0}
@@ -60,11 +59,7 @@ var _seat_order: Array[int] = []
 var _players: Dictionary = {} # seat_idx -> dict
 var _crates: Array[Dictionary] = [] # [{pos, carrier_seat}]
 
-var _fx_layer: Node2D
-var _shake_timer: float = 0.0
-var _shake_offset: Vector2 = Vector2.ZERO
-var _bursts: Array[Dictionary] = []
-var _callouts: Array[Dictionary] = []
+var _fx: GameFx
 
 
 func _on_minigame_setup() -> void:
@@ -73,26 +68,20 @@ func _on_minigame_setup() -> void:
 	_cart_pos_t = 0.5
 	_extra_crate_spawned = false
 	_winner_team = -1
-	_win_banner = ""
 	_win_hold_timer = -1.0
 	_crates_delivered = {0: 0, 1: 0}
 	_duels_won = {0: 0, 1: 0}
-	_shake_timer = 0.0
-	_shake_offset = Vector2.ZERO
 	_seat_order.clear()
 	_players.clear()
 	_crates.clear()
-	_bursts.clear()
-	_callouts.clear()
 
 	for child in get_children():
 		child.queue_free()
 
 	z_index = ArenaController.Z_FLOOR
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = ArenaController.Z_EFFECTS
-	_fx_layer.draw.connect(_draw_fx)
-	add_child(_fx_layer)
+	_fx = GameFx.new(fx_rng)
+	_fx.draw.connect(_draw_fx)
+	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
@@ -153,7 +142,6 @@ func _on_minigame_setup() -> void:
 	_sync_rigs()
 	_sync_seat_plate_bars()
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_seat_leaving(seat_index: int) -> void:
@@ -179,12 +167,11 @@ func _on_minigame_start() -> void:
 
 func _on_minigame_tick(delta: float) -> void:
 	_elapsed += delta
-	_step_fx(delta)
+	_fx.step(delta)
 
 	if _win_hold_timer >= 0.0:
 		_win_hold_timer -= delta
 		queue_redraw()
-		_fx_layer.queue_redraw()
 		if _win_hold_timer <= 0.0:
 			_finish_with_winner()
 		return
@@ -193,7 +180,7 @@ func _on_minigame_tick(delta: float) -> void:
 	if in_final and not _extra_crate_spawned:
 		_extra_crate_spawned = true
 		_crates.append({"pos": Vector2(_yard_rect.get_center().x, _crate_lane_y + 72.0), "carrier": -1})
-		_callouts.append({"pos": _yard_rect.get_center(), "text": "FINAL PUSH!", "color": Palette.RED, "age": 0.0, "max_age": 1.2})
+		_fx.callout(_yard_rect.get_center(), "FINAL PUSH!", Palette.RED, 1.2)
 
 	_step_players(delta)
 	_step_crates()
@@ -202,7 +189,6 @@ func _on_minigame_tick(delta: float) -> void:
 	_sync_rigs()
 
 	queue_redraw()
-	_fx_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -222,8 +208,8 @@ func _trigger_victory(team_id: int, reason: String) -> void:
 	_winner_team = team_id
 	_win_hold_timer = WIN_HOLD_SEC
 	var tname: String = "RED TEAM" if team_id == 0 else "TEAL TEAM"
-	_win_banner = "%s WINS - %s!" % [tname, reason]
-	_shake_timer = 0.28
+	_fx.banner("%s WINS - %s!" % [tname, reason], _yard_rect.get_center(), Palette.RED if _winner_team == 0 else Palette.DARK_TEAL)
+	_fx.shake(0.28, 8.3)
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
 		(p["rig"] as CharacterRig).set_pose("win" if int(p["team"]) == team_id else "loss")
@@ -311,8 +297,8 @@ func _step_players(delta: float) -> void:
 		var b: Dictionary = _players[pending_strikes[1]]
 		if int(a["team"]) != int(b["team"]) and (a["pos"] as Vector2).distance_to(b["pos"]) <= STRIKE_RANGE:
 			var mid: Vector2 = ((a["pos"] as Vector2) + (b["pos"] as Vector2)) * 0.5
-			_bursts.append({"pos": mid, "radius": 52.0, "age": 0.0, "max_age": 0.28, "color": Palette.MUSTARD})
-			_callouts.append({"pos": mid - Vector2(0.0, 36.0), "text": "PARRY!", "color": Palette.MUSTARD, "age": 0.0, "max_age": 0.75})
+			_fx.ring(mid, 52.0, Palette.MUSTARD, 0.28)
+			_fx.callout(mid - Vector2(0.0, 36.0), "PARRY!", Palette.MUSTARD, 0.75)
 			return
 
 	for striker_idx in pending_strikes:
@@ -334,16 +320,16 @@ func _step_players(delta: float) -> void:
 					_crates[ci]["carrier"] = -1
 					_crates[ci]["pos"] = o["pos"]
 					o["carrying_crate"] = -1
-				_bursts.append({"pos": o["pos"], "radius": 54.0, "age": 0.0, "max_age": 0.30, "color": Palette.RED})
+				_fx.ring(o["pos"], 54.0, Palette.RED)
 				if _duel_enabled and int(o["role"]) == UnitRole.CAPTAIN:
 					_duels_won[cteam] = int(_duels_won[cteam]) + 1
-					_shake_timer = 0.22
-					_callouts.append({"pos": (o["pos"] as Vector2) - Vector2(0.0, 44.0), "text": "DUEL %d/%d!" % [int(_duels_won[cteam]), DUELS_TO_WIN], "color": Palette.MUSTARD, "age": 0.0, "max_age": 1.0})
+					_fx.shake(0.22)
+					_fx.callout((o["pos"] as Vector2) - Vector2(0.0, 44.0), "DUEL %d/%d!" % [int(_duels_won[cteam]), DUELS_TO_WIN], Palette.MUSTARD, 1.0)
 					if int(_duels_won[cteam]) >= DUELS_TO_WIN:
 						_trigger_victory(cteam, "CAPTAIN DUELS")
 						return
 				else:
-					_callouts.append({"pos": (o["pos"] as Vector2) - Vector2(0.0, 44.0), "text": "STUNNED!", "color": Palette.RED, "age": 0.0, "max_age": 0.8})
+					_fx.callout((o["pos"] as Vector2) - Vector2(0.0, 44.0), "STUNNED!", Palette.RED, 0.8)
 
 
 func _try_grab_crate(seat_idx: int) -> void:
@@ -382,9 +368,9 @@ func _step_crates() -> void:
 			cr["carrier"] = -1
 			cr["pos"] = Vector2(_yard_rect.get_center().x + rng.randf_range(-190.0, 190.0), _crate_lane_y)
 			_crates_delivered[tid] = int(_crates_delivered[tid]) + 1
-			_shake_timer = 0.18
-			_bursts.append({"pos": pos, "radius": 62.0, "age": 0.0, "max_age": 0.34, "color": Palette.MUSTARD})
-			_callouts.append({"pos": pos - Vector2(0.0, 44.0), "text": "CRATE %d/%d!" % [int(_crates_delivered[tid]), CRATES_TO_WIN], "color": Palette.RED if tid == 0 else Palette.DARK_TEAL, "age": 0.0, "max_age": 1.0})
+			_fx.shake(0.18, 5.3)
+			_fx.ring(pos, 62.0, Palette.MUSTARD, 0.34)
+			_fx.callout(pos - Vector2(0.0, 44.0), "CRATE %d/%d!" % [int(_crates_delivered[tid]), CRATES_TO_WIN], Palette.RED if tid == 0 else Palette.DARK_TEAL, 1.0)
 			if int(_crates_delivered[tid]) >= CRATES_TO_WIN:
 				_trigger_victory(tid, "CRATES")
 				return
@@ -514,26 +500,11 @@ func _compute_bot_input(p: Dictionary) -> Dictionary:
 	return {"move": to_cr.normalized() if to_cr.length() > 10.0 else Vector2.ZERO, "action": false}
 
 
-func _step_fx(delta: float) -> void:
-	if _shake_timer > 0.0:
-		_shake_timer = maxf(0.0, _shake_timer - delta)
-		var mag: float = 6.5 * (_shake_timer / 0.22)
-		_shake_offset = Vector2(fx_rng.randf_range(-mag, mag), fx_rng.randf_range(-mag, mag))
-	else:
-		_shake_offset = Vector2.ZERO
-	for b in _bursts:
-		b["age"] = float(b["age"]) + delta
-	_bursts = _bursts.filter(func(b) -> bool: return float(b["age"]) < float(b["max_age"]))
-	for c in _callouts:
-		c["age"] = float(c["age"]) + delta
-	_callouts = _callouts.filter(func(c) -> bool: return float(c["age"]) < float(c["max_age"]))
-
-
 func _sync_rigs() -> void:
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
 		var rig: CharacterRig = p["rig"]
-		var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+		var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 		rig.position = pos
 		rig.z_index = ArenaController.character_z(pos.y)
 		rig.modulate = Color(1.0, 1.0, 1.0, 0.78) if float(p["invuln"]) > 0.0 else Color.WHITE
@@ -546,7 +517,7 @@ func _draw() -> void:
 	var font: Font = Palette.get_display_font()
 	draw_rect(Rect2(Vector2.ZERO, vp), Palette.PAPER, true)
 
-	var inner := Rect2(_yard_rect.position + _shake_offset, _yard_rect.size)
+	var inner := Rect2(_yard_rect.position + _fx.shake_offset, _yard_rect.size)
 	draw_rect(inner.grow(WALL_PAD), Palette.NAVY, true)
 	draw_rect(inner, Palette.PAPER, true)
 
@@ -571,16 +542,16 @@ func _draw() -> void:
 
 	# Optional midfield Captain Duel Ring (6p / 8p)
 	if _duel_enabled:
-		var dc := Vector2(inner.get_center().x, lerpf(_crate_lane_y, _cart_track_y, 0.5) + _shake_offset.y)
+		var dc := Vector2(inner.get_center().x, lerpf(_crate_lane_y, _cart_track_y, 0.5) + _fx.shake_offset.y)
 		draw_circle(dc, 78.0, Color(Palette.MUSTARD.r, Palette.MUSTARD.g, Palette.MUSTARD.b, 0.12))
 		draw_arc(dc, 78.0, 0.0, TAU, 32, Palette.MUSTARD, 3.5)
 		draw_string(font, Vector2(dc.x - 64.0, dc.y + 8.0), "DUEL RING", HORIZONTAL_ALIGNMENT_CENTER, 128.0, 22, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.45))
 
 	# Freight Cart horizontal rail + cart car
-	var rail_y: float = _cart_track_y + _shake_offset.y
+	var rail_y: float = _cart_track_y + _fx.shake_offset.y
 	draw_line(Vector2(red_dep.end.x, rail_y - 14.0), Vector2(teal_dep.position.x, rail_y - 14.0), Palette.NAVY, 4.0)
 	draw_line(Vector2(red_dep.end.x, rail_y + 14.0), Vector2(teal_dep.position.x, rail_y + 14.0), Palette.NAVY, 4.0)
-	var cpos: Vector2 = _cart_world_pos() + _shake_offset
+	var cpos: Vector2 = _cart_world_pos() + _fx.shake_offset
 	draw_arc(cpos, CART_PUSH_RADIUS, 0.0, TAU, 32, Color(Palette.MUSTARD.r, Palette.MUSTARD.g, Palette.MUSTARD.b, 0.45), 4.0)
 	var crect := Rect2(cpos - Vector2(CART_WIDTH * 0.5, CART_HEIGHT * 0.5), Vector2(CART_WIDTH, CART_HEIGHT))
 	draw_rect(crect, Palette.MUSTARD, true)
@@ -590,7 +561,7 @@ func _draw() -> void:
 	# Team rings & Captain sword arcs
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
-		var pos: Vector2 = (p["pos"] as Vector2) + _shake_offset
+		var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 		var tcol: Color = Palette.RED if int(p["team"]) == 0 else Palette.DARK_TEAL
 		draw_arc(pos + Vector2(0.0, 36.0), 44.0, 0.0, TAU, 24, tcol, 5.5)
 		if int(p["role"]) == UnitRole.CAPTAIN and float(p["strike_fx"]) > 0.0:
@@ -598,7 +569,7 @@ func _draw() -> void:
 
 	# Supply Crates
 	for cr in _crates:
-		var cp: Vector2 = (cr["pos"] as Vector2) + _shake_offset
+		var cp: Vector2 = (cr["pos"] as Vector2) + _fx.shake_offset
 		var box := Rect2(cp - Vector2(CRATE_SIZE * 0.5, CRATE_SIZE * 0.5), Vector2(CRATE_SIZE, CRATE_SIZE))
 		draw_rect(box, Palette.MUSTARD, true)
 		draw_rect(box, Palette.NAVY, false, 3.5)
@@ -634,35 +605,15 @@ func _draw_team_win_bars(hud: Rect2, tid: int, font: Font) -> void:
 
 
 func _draw_fx() -> void:
-	var font: Font = Palette.get_display_font()
 	# Crown on each Captain's seat tag
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
 		if int(p["role"]) == UnitRole.CAPTAIN:
-			var base: Vector2 = (p["pos"] as Vector2) + _shake_offset + Vector2(0.0, (p["rig"] as CharacterRig).get_tag_top())
+			var base: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset + Vector2(0.0, (p["rig"] as CharacterRig).get_tag_top())
 			var crown := PackedVector2Array([
 				base + Vector2(-30.0, 0.0), base + Vector2(-38.0, -34.0), base + Vector2(-17.0, -18.0), base + Vector2(0.0, -42.0),
 				base + Vector2(17.0, -18.0), base + Vector2(38.0, -34.0), base + Vector2(30.0, 0.0),
 			])
-			_fx_layer.draw_colored_polygon(crown, Palette.MUSTARD)
+			_fx.draw_colored_polygon(crown, Palette.MUSTARD)
 			crown.append(crown[0])
-			_fx_layer.draw_polyline(crown, Palette.NAVY, 4.0)
-
-	for b in _bursts:
-		var t: float = clampf(float(b["age"]) / float(b["max_age"]), 0.0, 1.0)
-		var col: Color = b["color"]
-		col.a = 1.0 - t
-		_fx_layer.draw_arc(b["pos"], lerpf(14.0, float(b["radius"]) * 1.4, t), 0.0, TAU, 20, col, 5.5 * (1.0 - t))
-	for c in _callouts:
-		var t: float = clampf(float(c["age"]) / float(c["max_age"]), 0.0, 1.0)
-		var col: Color = c["color"]
-		col.a = 1.0 - smoothstep(0.6, 1.0, t)
-		var pos: Vector2 = (c["pos"] as Vector2) + Vector2(0.0, -44.0 * t)
-		_fx_layer.draw_string(font, pos - Vector2(95.0, 0.0), str(c["text"]), HORIZONTAL_ALIGNMENT_CENTER, 190.0, 32, col)
-
-	if not _win_banner.is_empty():
-		var wbox := Rect2(_yard_rect.get_center() - Vector2(360.0, 54.0), Vector2(720.0, 108.0))
-		_fx_layer.draw_rect(wbox.grow(6.0), Palette.PAPER, true)
-		_fx_layer.draw_rect(wbox, Palette.RED if _winner_team == 0 else Palette.DARK_TEAL, true)
-		_fx_layer.draw_rect(wbox, Palette.NAVY, false, 5.0)
-		_fx_layer.draw_string(font, Vector2(wbox.position.x, wbox.position.y + 70.0), _win_banner, HORIZONTAL_ALIGNMENT_CENTER, wbox.size.x, 44, Palette.PAPER)
+			_fx.draw_polyline(crown, Palette.NAVY, 4.0)
