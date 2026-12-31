@@ -112,7 +112,7 @@ func _on_minigame_setup() -> void:
 		var rig: CharacterRig = CHARACTER_RIG_SCENE.instantiate() as CharacterRig
 		add_child(rig)
 		rig.z_index = ArenaController.Z_FOREGROUND
-		rig.configure(str(seat.get("character_id", "bolt")), seat_idx, true, 0.40)
+		rig.configure(str(seat.get("character_id", "bolt")), seat_idx, true, 0.36)
 		rig.visible = false
 		_rigs[seat_idx] = rig
 
@@ -315,7 +315,7 @@ func _place_card_portraits(seats: Array, tray_rect: Rect2) -> void:
 	var cell_w: float = tray_rect.size.x / float(TRAY_COLS)
 	var total_w: float = cell_w * float(count)
 	var start_x: float = tray_rect.position.x + (tray_rect.size.x - total_w) * 0.5
-	var center_y: float = tray_rect.position.y + tray_rect.size.y * 0.60
+	var center_y: float = tray_rect.position.y + tray_rect.size.y * 0.75 # leaves room for the seat tag
 
 	for i in range(count):
 		var seat_idx: int = int(seats[i])
@@ -690,7 +690,7 @@ func _draw_effects_layer() -> void:
 		var scale_f: float = lerpf(1.35, 1.0, 1.0 - pow(1.0 - clampf(_reveal_anim, 0.0, 1.0), 3.0))
 		for seat_idx in _revealed_wager_seats.keys():
 			var base_pos: Vector2 = _revealed_wager_seats[seat_idx]
-			var badge_pos := base_pos + Vector2(0.0, 24.0)
+			var badge_pos := base_pos + Vector2(0.0, 17.0)
 			_fx.draw_set_transform(badge_pos, deg_to_rad(-6.0), Vector2(scale_f, scale_f))
 			var box := Rect2(Vector2(-36.0, -14.0), Vector2(72.0, 28.0))
 			_fx.draw_rect(box, Palette.MUSTARD, true)

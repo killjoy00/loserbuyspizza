@@ -125,7 +125,7 @@ func _on_minigame_setup() -> void:
 			rig.z_index = ArenaController.Z_FOREGROUND
 			var rx: float = rect.position.x + (34.0 if m_i == 0 else rect.size.x - 34.0)
 			rig.position = Vector2(rx, rect.position.y + 62.0)
-			rig.configure(str(seat.get("character_id", "bolt")), sidx, true, 0.34)
+			rig.configure(str(seat.get("character_id", "bolt")), sidx, false, 0.34) # the job plate beside it says who this is
 			_rigs[sidx] = rig
 
 		var bay := {
@@ -554,5 +554,5 @@ func _draw_furniture_block(center: Vector2, w: float, h: float, cidx: int, label
 	draw_rect(box, Palette.NAVY, false, 3.5)
 	if w >= 46.0 and h >= 28.0:
 		var fg: Color = Palette.NAVY if (cidx % 4 == 2) else Palette.PAPER
-		draw_string(font, Vector2(box.position.x, 7.0), label_txt, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 18, fg)
+		draw_string(font, Vector2(box.position.x, 7.0), label_txt, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 20, fg)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

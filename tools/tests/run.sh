@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Every automatic check that needs Godot, a few at a time. Prints only failures and one line per test.
-# Usage: tools/tests/run.sh /path/to/godot            all of them, under a minute
+# Usage: tools/tests/run.sh /path/to/godot            all of them, about a minute
 #        tools/tests/run.sh /path/to/godot leaving    just the ones with "leaving" in the name
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -27,11 +27,12 @@ run_one() {
 export -f run_one
 
 list() { # slowest first, so the last few seconds are not spent waiting for one of them
-	printf '%s\n' smoke "full_match 8 3 0" "full_match 5 3 1" "full_match 2 5 1" full_match awards menus settings_file game_mix
+	printf '%s\n' smoke "full_match 8 3 0" "full_match 5 3 1" "full_match 2 5 1" full_match awards menus settings_file game_mix text_size
 	for dir in minigames/[0-9]*/; do
 		local idx=$((10#$(basename "$dir" | cut -d_ -f1)))
 		echo "random_play $idx"
 		echo "leaving $idx"
+		echo "text_size $idx"
 	done
 }
 

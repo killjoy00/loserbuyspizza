@@ -59,7 +59,7 @@ scripts/
 tools/
   sync_catalog.py Syncs data/minigames.json from docs/design/Party-Game-List.html
   smoke/run.sh    Plays every built game headless with bots (CI runs this before deploying)
-  tests/run.sh    Every automatic check, smoke included: random play, leaving, whole matches, menus, awards, settings
+  tests/run.sh    Every automatic check, smoke included: random play, leaving, whole matches, menus, awards, settings, text size
   tests/browser/  Plays the web build in Chromium with simulated pads, keyboard and mouse
   new_minigame.py Scaffolds minigames/NNN_slug/ for any catalog ID and updates status
 ```

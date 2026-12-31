@@ -565,7 +565,7 @@ func _draw() -> void:
 			var ly: float = vrect.position.y + 18.0 + float(k) * 18.0
 			draw_line(Vector2(vrect.position.x + 12.0, ly), Vector2(vrect.end.x - 12.0, ly), bar_col, 4.0)
 		draw_rect(vrect, Palette.MUSTARD if thief_vent_ready else Palette.NAVY, false, 3.0)
-		draw_string(font, Vector2(vrect.position.x, vrect.end.y + 18.0), "VENT", HORIZONTAL_ALIGNMENT_CENTER, vrect.size.x, 18, Palette.NAVY)
+		draw_string(font, Vector2(vrect.position.x, vrect.end.y + 19.0), "VENT", HORIZONTAL_ALIGNMENT_CENTER, vrect.size.x, 20, Palette.NAVY)
 
 	# Lit Doors (with draining relocation arc)
 	var in_final: bool = _elapsed >= CHASE_PHASE_DURATION
