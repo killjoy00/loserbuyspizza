@@ -1,0 +1,60 @@
+// Waiting for everyone on the instructions, and people leaving partway.
+require('./harness')(async t => {
+  await t.open(3);
+  await t.pad(1, 'A');
+  await t.see('lobby', /^ST join/);
+  await t.wait(500);
+  await t.allPress([1, 2, 3], 'A');
+  await t.pad(1, 'X');
+  await t.see('three pads and a bot', /seats=P1-,P2-,P3-,P4b\+/);
+  await t.allPress([1, 2], 'A');
+  await t.neverSee('no start while P3 is not ready', /^ST gameplay/, 3600);
+  await t.pad(3, 'A');
+  await t.see('everyone is ready', /^ST gameplay.* intro=true/, 9000);
+  await t.neverSee('the instructions wait for everyone', / intro=false/, 5600);
+  await t.see('bots are not waited for', / marks=\[\] prompt=READY  0\/3 /);
+  await t.pad(1, 'A', 'A');
+  await t.see('pressing twice counts once', / marks=\[1\] prompt=READY  1\/3 /);
+  await t.pad(2, 'A');
+  await t.see('P2 confirms', / marks=\[1, 2\] /);
+  await t.unplug(3);
+  await t.see('nobody waits for a dead pad', / run=true/);
+  await t.wait(500);
+
+  await t.pad(1, 'START');
+  await t.see('P1 may leave, or let P3 go', /paused=true.*"P1 LEAVES", "P3 LEAVES"/);
+  await t.wait(300);
+  await t.pad(1, 'DOWN', 'RIGHT');
+  await t.see('on P3 LEAVES', /focus=P3 LEAVES /);
+  await t.pad(1, 'A');
+  await t.see('the first press only asks', /focus=P3 OUT\? PRESS AGAIN paused=true/);
+  await t.pad(1, 'LEFT');
+  await t.see('moving away takes it back', /"P1 LEAVES", "P3 LEAVES"/);
+  await t.pad(1, 'RIGHT', 'A', 'A');
+  await t.see('P3 is gone and the round goes on', /^ST gameplay.*paused=false seats=P1\+,P2\+,P4b\+ lost=\[\].* run=true.* in=\[1, 2, 4\]/);
+  await t.endRound();
+  await t.see('the standings have three players', /seats=P1.,P2.,P4b.* hist=1 /);
+
+  await t.pad(2, 'START');
+  await t.see('P2 pauses the standings', /paused=true.*"P2 LEAVES"/);
+  await t.wait(300);
+  await t.pad(2, 'DOWN', 'A', 'A');
+  await t.see('P2 leaves', /^ST standings.*paused=false seats=P1.,P4b/);
+  await t.wait(2000);
+  await t.see('NEXT ROUND has focus again', /focus=NEXT ROUND /);
+  await t.pad(1, 'A');
+  await t.see('the match goes on with two', /^ST gameplay.* round=2 .* in=\[1, 4\]/, 16000); // P1 may have to pick first
+  await t.wait(700);
+  await t.pad(1, 'A');
+  await t.see('one player left to confirm', / run=true/);
+  await t.pad(1, 'START');
+  await t.wait(300);
+  await t.pad(1, 'DOWN', 'A', 'A');
+  await t.see('the last person leaving ends it', /^ST title.*paused=false seats=P4b/);
+  await t.wait(500);
+  await t.pad(1, 'A');
+  await t.see('lobby again', /^ST join/);
+  await t.wait(500);
+  await t.pad(1, 'A');
+  await t.see('someone who left can come back', /seats=P1-,P4b/);
+});

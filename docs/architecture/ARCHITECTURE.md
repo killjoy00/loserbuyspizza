@@ -58,6 +58,8 @@ scripts/
 tools/
   sync_catalog.py Syncs data/minigames.json from docs/design/Party-Game-List.html
   smoke/run.sh    Plays every built game headless with bots (CI runs this before deploying)
+  tests/run.sh    Every automatic check, smoke included: random play, leaving, whole matches, menus, awards, settings
+  tests/browser/  Plays the web build in Chromium with simulated pads, keyboard and mouse
   new_minigame.py Scaffolds minigames/NNN_slug/ for any catalog ID and updates status
 ```
 
@@ -75,6 +77,6 @@ Title ──► Join (8-slice pizza) ──► Player Select (12-cast grid) ─�
 
 ## Steam Deck / 8-Controller Notes
 
-- Godot 4 uses SDL2 gamepad mappings natively on Linux/SteamOS, supporting more than 4 pads out of the box.
+- Godot reads pads through SDL 3 on Linux/SteamOS and Windows (since 4.5), supporting more than 4 pads out of the box.
 - When packaging for Steam, add the GodotSteam GDExtension and wire `ISteamInput` handles into `InputRouter` so mixed wireless/wired pads and the built-in Deck controls map cleanly without pre-claiming a seat.
 - Keep `window/size/window_width_override = 1280` and `height = 720` during desktop testing to verify the docked/handheld 720p readability floor (`87 px` minimum sprite height).
