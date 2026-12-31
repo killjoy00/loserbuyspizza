@@ -1,16 +1,27 @@
 extends Control
 ## Main scene of the browser-test build: the real game, plus one "ST ..." console line ten times a second for the tests to read.
+## Also keeps the game's own clock in window.gameMs, which runs slower than real time on a slow machine.
 ## F2 ends the round, F3 opens the finale, F4 has P2 lose and pick, F5 makes this the last round, F6 ends the round with P1 and P2 tied for last.
 
 
+var _clock: float = 0.0
+
+
 func _ready() -> void:
-	add_child(load("res://scenes/main.tscn").instantiate())
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var game: Node = load("res://scenes/main.tscn").instantiate()
+	game.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(game)
 	var timer := Timer.new()
 	timer.wait_time = 0.1
 	timer.autostart = true
-	timer.process_mode = Node.PROCESS_MODE_ALWAYS
 	timer.timeout.connect(_report)
 	add_child(timer)
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	JavaScriptBridge.eval("window.gameMs = %d" % (_clock * 1000.0))
 
 
 func _screen() -> Node:

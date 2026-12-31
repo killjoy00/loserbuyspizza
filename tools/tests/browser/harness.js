@@ -54,7 +54,21 @@ module.exports = async run => {
     else if (/SCRIPT|ERROR/.test(text)) scriptErrors.push(text);
   });
 
-  const wait = ms => page.waitForTimeout(ms);
+  // Waits, holds and timeouts all go by the game's clock, so a slow machine only makes the tests take longer.
+  const gameMs = () => page.evaluate(() => window.gameMs || 0);
+  const wait = async ms => {
+    const end = await gameMs() + ms;
+    await page.waitForFunction(end => window.gameMs >= end, end, { timeout: 60000 });
+  };
+  // Calls done() until it is true or ms have passed.
+  async function until(ms, done) {
+    const end = await gameMs() + ms, giveUp = Date.now() + ms + 60000;
+    while (!done()) {
+      if (await gameMs() >= end || Date.now() >= giveUp) return false;
+      await page.waitForTimeout(50);
+    }
+    return true;
+  }
   async function record(ok, what) {
     ok ? passed++ : failed++;
     if (ok) return;
@@ -68,14 +82,11 @@ module.exports = async run => {
     record,
     // Waits for the state line to match.
     async see(what, pattern, ms = 5000) {
-      for (const end = Date.now() + ms; Date.now() < end && !pattern.test(last);) await wait(50);
-      await record(pattern.test(last), what);
+      await record(await until(ms, () => pattern.test(last)), what);
     },
     // Watches the whole time and fails if the state line ever matches.
     async neverSee(what, pattern, ms) {
-      let seen = false;
-      for (const end = Date.now() + ms; Date.now() < end; await wait(50)) seen = seen || pattern.test(last);
-      await record(!seen, what);
+      await record(!await until(ms, () => pattern.test(last)), what);
     },
     async pad(seat, ...buttons) {
       for (const button of buttons) {
@@ -96,7 +107,9 @@ module.exports = async run => {
     unplug: seat => page.evaluate(i => unplug(i), seat - 1),
     async key(...keys) {
       for (const key of keys) {
-        await page.keyboard.press(key, { delay: 80 });
+        await page.keyboard.down(key);
+        await wait(80);
+        await page.keyboard.up(key);
         await wait(350);
       }
     },
