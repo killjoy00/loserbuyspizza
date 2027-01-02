@@ -60,15 +60,27 @@ class_name Minigame{class_pascal}
 ## Playtest note: {game["playtest_note"]}
 
 var _rigs: Dictionary = {{}}
+var _movers: Dictionary = {{}}
 
 
 func _on_minigame_setup() -> void:
-\tvar spawn_points := ArenaController.ring_spawns(get_viewport_rect().size * 0.5, 280.0, active_seats.size())
+\tz_index = ArenaController.Z_FLOOR
+\t_rigs.clear()
+\t_movers.clear()
+\tvar arena: Rect2 = ArenaController.playable_rect(get_viewport_rect().size)
+\tvar spawn_points := ArenaController.ring_spawns(arena.get_center(), minf(arena.size.x, arena.size.y) * 0.3, active_seats.size())
 \tfor i in range(active_seats.size()):
 \t\tvar seat: Dictionary = active_seats[i]
 \t\tvar seat_idx: int = int(seat["seat_index"])
 \t\tvar rig: CharacterRig = spawn_character_rig(seat, spawn_points[i])
+\t\trig.visual_scale = 0.96
+\t\trig.z_index = ArenaController.character_z(rig.position.y)
 \t\t_rigs[seat_idx] = rig
+\t\t_movers[seat_idx] = TopdownMover.new()
+
+
+func _on_seat_leaving(seat_index: int) -> void:
+\t_movers.erase(seat_index)
 
 
 func _on_minigame_start() -> void:
@@ -76,14 +88,26 @@ func _on_minigame_start() -> void:
 
 
 func _on_minigame_tick(delta: float) -> void:
+\tvar arena: Rect2 = ArenaController.playable_rect(get_viewport_rect().size)
 \tfor seat in active_seats:
 \t\tvar seat_idx: int = int(seat["seat_index"])
-\t\tvar move_vec: Vector2 = get_seat_move_vector(seat_idx) # a bot's own choice goes through bot_play()
 \t\tvar rig: CharacterRig = _rigs.get(seat_idx)
-\t\tif rig:
-\t\t\trig.position += move_vec * 360.0 * delta
-\t\t\trig.position = ArenaController.clamp_to_arena(rig.position, get_viewport_rect().size, 120.0)
-\t\t\tif is_seat_action_just_pressed(seat_idx):
+\t\tvar mover: TopdownMover = _movers.get(seat_idx)
+\t\tif rig and mover:
+\t\t\tvar move_vec: Vector2
+\t\t\tvar pressed: bool
+\t\t\tif bool(seat.get("is_bot", false)):
+\t\t\t\tvar to_center: Vector2 = arena.get_center() - rig.position
+\t\t\t\tvar bot_inp: Dictionary = bot_play(seat_idx, {{"move": to_center.normalized() if to_center.length() > 24.0 else Vector2.ZERO, "action": false}})
+\t\t\t\tmove_vec = bot_inp["move"]
+\t\t\t\tpressed = bool(bot_inp["action"])
+\t\t\telse:
+\t\t\t\tmove_vec = get_seat_move_vector(seat_idx)
+\t\t\t\tpressed = is_seat_action_just_pressed(seat_idx)
+\t\t\trig.position += mover.step(move_vec, delta)
+\t\t\trig.position = ArenaController.clamp_to_arena(rig.position, get_viewport_rect().size)
+\t\t\trig.z_index = ArenaController.character_z(rig.position.y)
+\t\t\tif pressed:
 \t\t\t\tadd_seat_score(seat_idx, 1)
 \t\t\t\trig.trigger_squash(Vector2(1.22, 0.8))
 

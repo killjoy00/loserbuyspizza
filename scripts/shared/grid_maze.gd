@@ -24,7 +24,7 @@ func configure(layout_rows: Array[String], p_tile_size: float, p_origin: Vector2
 		var row_arr: Array[bool] = []
 		var line: String = layout_rows[r]
 		for c in range(cols):
-			var blocked: bool = c < line.length() and line[c] == "#"
+			var blocked: bool = c >= line.length() or line[c] == "#"
 			row_arr.append(blocked)
 			if not blocked:
 				_open_list.append(Vector2i(c, r))
@@ -47,6 +47,8 @@ func tile_center(cell: Vector2i) -> Vector2:
 
 
 func world_to_tile(pos: Vector2) -> Vector2i:
+	if tile_size <= 0.0:
+		return Vector2i.ZERO
 	var local: Vector2 = pos - origin
 	var cx: int = clampi(int(floor(local.x / tile_size)), 0, maxi(0, cols - 1))
 	var cy: int = clampi(int(floor(local.y / tile_size)), 0, maxi(0, rows - 1))
@@ -111,21 +113,28 @@ func move_circle(pos: Vector2, delta_move: Vector2, radius: float, ignore_interi
 	return next_pos
 
 
+func nearest_open_tile(pos: Vector2) -> Vector2i:
+	if _open_list.is_empty():
+		return Vector2i.ZERO
+	var best_cell: Vector2i = _open_list[0]
+	var best_d2: float = pos.distance_squared_to(tile_center(best_cell))
+	for cell in _open_list:
+		var d2: float = pos.distance_squared_to(tile_center(cell))
+		if d2 < best_d2:
+			best_d2 = d2
+			best_cell = cell
+	return best_cell
+
+
 func nearest_open_center(pos: Vector2) -> Vector2:
 	if _open_list.is_empty():
 		return pos
-	var best_pos: Vector2 = tile_center(_open_list[0])
-	var best_d2: float = pos.distance_squared_to(best_pos)
-	for cell in _open_list:
-		var cpos: Vector2 = tile_center(cell)
-		var d2: float = pos.distance_squared_to(cpos)
-		if d2 < best_d2:
-			best_d2 = d2
-			best_pos = cpos
-	return best_pos
+	return tile_center(nearest_open_tile(pos))
 
 
 func bfs_next_step(from_cell: Vector2i, target_cell: Vector2i) -> Vector2i:
+	if is_wall(target_cell) and not _open_list.is_empty():
+		target_cell = nearest_open_tile(tile_center(target_cell))
 	if from_cell == target_cell or is_wall(target_cell):
 		return from_cell
 	var queue: Array[Vector2i] = [target_cell]

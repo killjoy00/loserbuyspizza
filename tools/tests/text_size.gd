@@ -44,12 +44,13 @@ func _check_screens() -> void:
 	for i in 8:
 		SessionManager.seats[i].total_score = 8 - i
 	SessionManager.current_last_place_seat = 0
-	SessionManager.history.append({"title": SessionManager.current_minigame.title, "points": {0: 1, 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 3, 7: 3}, "loser": 0, "picked_by": -1, "tiebreaker": false})
+	for r in 10:
+		SessionManager.history.append({"title": SessionManager.current_minigame.title, "points": {0: 1, 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 3, 7: 3}, "loser": 0, "picked_by": -1, "tiebreaker": false})
 	for screen: String in SCREENS:
 		await go_to(screen)
 		check(current_screen() == screen, "%s did not open" % screen)
 		await _redraw_and_check(screen)
-	add_child(PauseMenu.new(0))
+	add_child(PauseMenu.new(0, SessionManager.current_minigame))
 	await wait_frames(30)
 	await _redraw_and_check("the pause menu")
 

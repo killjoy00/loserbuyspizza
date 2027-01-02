@@ -68,6 +68,7 @@ func _on_minigame_setup() -> void:
 
 	z_index = ArenaController.Z_FLOOR
 	_fx = GameFx.new(fx_rng)
+	_fx.draw.connect(_draw_fx)
 	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
@@ -238,8 +239,7 @@ func _compute_bot_input(p: Dictionary) -> Dictionary:
 		if best_d < 520.0:
 			# Aim slightly past rival flank so disc plants behind them
 			var side := Vector2(-to_r.y, to_r.x) * float(p["bot_side"]) * 0.24
-			p["facing"] = (to_r + side).normalized()
-			return {"move": to_r, "action": true}
+			return {"move": (to_r + side).normalized(), "action": true}
 		return {"move": to_r, "action": false}
 
 	if dst == DiscState.OUTWARD or dst == DiscState.PLANTED:
@@ -265,12 +265,19 @@ func _compute_bot_input(p: Dictionary) -> Dictionary:
 func _step_discs(delta: float, in_overdrive: bool) -> void:
 	var spd_mult: float = OVERDRIVE_SPEED_MULT if in_overdrive else 1.0
 	var ko_pts: int = OVERDRIVE_KO_POINTS if in_overdrive else KO_POINTS
+	var frame_kos: Array[Dictionary] = []
 
 	for sidx in _seat_order:
 		var disc: Dictionary = _discs[sidx]
 		var owner: Dictionary = _players[sidx]
+		var owner_active: bool = int(owner["state"]) == PlayerState.ACTIVE
 		var dst: int = int(disc["state"])
 		disc["spin"] = float(disc["spin"]) + delta * 12.0
+
+		if not owner_active:
+			disc["state"] = DiscState.HELD
+			disc["pos"] = owner["pos"]
+			continue
 
 		if dst == DiscState.HELD:
 			disc["pos"] = owner["pos"]
@@ -303,7 +310,7 @@ func _step_discs(delta: float, in_overdrive: bool) -> void:
 		elif dst == DiscState.PLANTED:
 			disc["timer"] = float(disc["timer"]) - delta
 			# Owner touching planted disc picks it up cleanly
-			if int(owner["state"]) == PlayerState.ACTIVE and (owner["pos"] as Vector2).distance_to(disc["pos"]) <= PLAYER_RADIUS + DISC_RADIUS:
+			if (owner["pos"] as Vector2).distance_to(disc["pos"]) <= PLAYER_RADIUS + DISC_RADIUS:
 				disc["state"] = DiscState.HELD
 				continue
 			if float(disc["timer"]) <= 0.0:
@@ -323,7 +330,7 @@ func _step_discs(delta: float, in_overdrive: bool) -> void:
 			var step_dist: float = RETURN_SPEED * spd_mult * delta
 			var next_pos: Vector2 = target if to_owner.length() <= step_dist else cur + to_owner.normalized() * step_dist
 
-			# ONLY the RETURNING trip knocks out rivals!
+			# ONLY the RETURNING trip knocks out rivals! Collect all same-frame KOs before applying.
 			var hit_map: Dictionary = disc["hit_seats"]
 			for other_idx in _seat_order:
 				if other_idx == sidx or hit_map.has(other_idx):
@@ -333,24 +340,36 @@ func _step_discs(delta: float, in_overdrive: bool) -> void:
 					continue
 				if _dist_point_seg(victim["pos"], cur, next_pos) <= PLAYER_RADIUS + DISC_RADIUS - 4.0:
 					hit_map[other_idx] = true
-					victim["state"] = PlayerState.RESPAWNING
-					victim["respawn_timer"] = RESPAWN_DURATION
-					(victim["rig"] as CharacterRig).visible = false
-					# Neutralize victim's own disc if mid-return
-					var vdisc: Dictionary = _discs[other_idx]
-					if int(vdisc["state"]) == DiscState.TELEGRAPH or int(vdisc["state"]) == DiscState.RETURNING:
-						vdisc["state"] = DiscState.HELD
-
-					add_seat_score(sidx, ko_pts)
-					(owner["rig"] as CharacterRig).trigger_squash(Vector2(0.84, 1.24))
-					_fx.shake(0.16)
-					_fx.ring(victim["pos"], 58.0, Palette.RED)
-					_fx.callout((victim["pos"] as Vector2) - Vector2(0.0, 36.0), "P%d +%d!" % [sidx + 1, ko_pts], Palette.RED)
+					frame_kos.append({"attacker": sidx, "victim": other_idx, "pos": victim["pos"]})
 
 			disc["pos"] = next_pos
 			if next_pos.distance_to(target) <= PLAYER_RADIUS:
 				disc["state"] = DiscState.HELD
 				disc["pos"] = target
+
+	# Apply all same-frame KOs simultaneously so mutual hits resolve fairly
+	var ko_victims: Dictionary = {}
+	for ko in frame_kos:
+		var attacker_idx: int = int(ko["attacker"])
+		var victim_idx: int = int(ko["victim"])
+		var vpos: Vector2 = ko["pos"]
+		add_seat_score(attacker_idx, ko_pts)
+		if _players.has(attacker_idx):
+			(_players[attacker_idx]["rig"] as CharacterRig).trigger_squash(Vector2(0.84, 1.24))
+		_fx.callout(vpos - Vector2(0.0, 36.0), "P%d +%d!" % [attacker_idx + 1, ko_pts], Palette.RED)
+		if not ko_victims.has(victim_idx):
+			ko_victims[victim_idx] = vpos
+	for victim_idx: int in ko_victims.keys():
+		if not _players.has(victim_idx):
+			continue
+		var victim: Dictionary = _players[victim_idx]
+		victim["state"] = PlayerState.RESPAWNING
+		victim["respawn_timer"] = RESPAWN_DURATION
+		(victim["rig"] as CharacterRig).visible = false
+		_discs[victim_idx]["state"] = DiscState.HELD
+		_discs[victim_idx]["pos"] = victim["pos"]
+		_fx.shake(0.16)
+		_fx.ring(ko_victims[victim_idx], 58.0, Palette.RED)
 
 
 func _safest_edge_spawn(for_seat: int) -> Vector2:
@@ -417,7 +436,6 @@ func _draw() -> void:
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		vp = Vector2(1920.0, 1080.0)
-	var font: Font = Palette.get_display_font()
 	draw_rect(Rect2(Vector2.ZERO, vp), Palette.PAPER, true)
 
 	var outer: Rect2 = _arena_rect.grow(WALL_PAD)
@@ -438,7 +456,14 @@ func _draw() -> void:
 		draw_circle(pp, POST_RADIUS, Palette.LIGHT_TEAL)
 		draw_arc(pp, POST_RADIUS, 0.0, TAU, 24, Palette.NAVY, 4.5)
 
-	# Held disc indicator rings & recall telegraph lines
+	draw_rect(inner, Palette.NAVY, false, 4.0)
+
+
+func _draw_fx() -> void:
+	var font: Font = Palette.get_display_font()
+	var inner := Rect2(_arena_rect.position + _fx.shake_offset, _arena_rect.size)
+
+	# Held disc indicator rings, recall telegraph lines, and flying discs draw above characters
 	for sidx in _seat_order:
 		var disc: Dictionary = _discs[sidx]
 		var owner: Dictionary = _players[sidx]
@@ -450,30 +475,27 @@ func _draw() -> void:
 		var col: Color = disc["color"]
 
 		if dst == DiscState.TELEGRAPH:
-			# Clear dashed recall telegraph line before snap-back!
 			var segs: int = 12
 			for k in range(segs):
 				if k % 2 == 0:
 					var a: Vector2 = dpos.lerp(opos, float(k) / float(segs))
 					var b: Vector2 = dpos.lerp(opos, float(k + 1) / float(segs))
-					draw_line(a, b, Palette.RED, 5.0)
+					_fx.draw_line(a, b, Palette.RED, 5.0)
 		elif dst == DiscState.RETURNING:
-			draw_line(dpos, opos, Palette.MUSTARD, 7.0)
+			_fx.draw_line(dpos, opos, Palette.MUSTARD, 7.0)
 		elif dst == DiscState.HELD:
 			var fdir: Vector2 = (owner["facing"] as Vector2).normalized()
-			draw_circle(opos + fdir * 42.0, 12.0, col)
-			draw_arc(opos + fdir * 42.0, 12.0, 0.0, TAU, 12, Palette.NAVY, 2.5)
+			_fx.draw_circle(opos + fdir * 42.0, 12.0, col)
+			_fx.draw_arc(opos + fdir * 42.0, 12.0, 0.0, TAU, 12, Palette.NAVY, 2.5)
 
 		if dst != DiscState.HELD:
 			var lethal: bool = dst == DiscState.RETURNING
-			draw_circle(dpos, DISC_RADIUS, Palette.RED if lethal else col)
-			draw_circle(dpos, DISC_RADIUS * 0.45, Palette.MUSTARD if lethal else Palette.PAPER)
-			draw_arc(dpos, DISC_RADIUS, 0.0, TAU, 20, Palette.NAVY, 4.0)
+			_fx.draw_circle(dpos, DISC_RADIUS, Palette.RED if lethal else col)
+			_fx.draw_circle(dpos, DISC_RADIUS * 0.45, Palette.MUSTARD if lethal else Palette.PAPER)
+			_fx.draw_arc(dpos, DISC_RADIUS, 0.0, TAU, 20, Palette.NAVY, 4.0)
 
 	if _elapsed >= CLASH_PHASE_DURATION:
 		var pill := Rect2(Vector2(inner.position.x + 14.0, inner.position.y + 10.0), Vector2(220.0, 42.0))
-		draw_rect(pill, Palette.RED, true)
-		draw_rect(pill, Palette.NAVY, false, 3.0)
-		draw_string(font, Vector2(pill.position.x, pill.position.y + 31.0), "OVERDRIVE! 2X KO", HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 26, Palette.PAPER)
-
-	draw_rect(inner, Palette.NAVY, false, 4.0)
+		_fx.draw_rect(pill, Palette.RED, true)
+		_fx.draw_rect(pill, Palette.NAVY, false, 3.0)
+		_fx.draw_string(font, Vector2(pill.position.x, pill.position.y + 31.0), "OVERDRIVE! 2X KO", HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 26, Palette.PAPER)

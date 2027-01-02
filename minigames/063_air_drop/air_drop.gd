@@ -60,6 +60,7 @@ var _seat_order: Array[int] = []
 var _players: Dictionary = {} # seat_idx -> dict
 var _rafts: Array[Dictionary] = [] # [{x, min_x, max_x, dir, width, points, color, speed_mult}]
 
+var _wing_layer: Node2D
 var _fx: GameFx
 
 
@@ -74,8 +75,11 @@ func _on_minigame_setup() -> void:
 		child.queue_free()
 
 	z_index = ArenaController.Z_FLOOR
+	_wing_layer = Node2D.new()
+	_wing_layer.z_index = ArenaController.Z_AIRBORNE - 1
+	_wing_layer.draw.connect(_draw_wings)
+	add_child(_wing_layer)
 	_fx = GameFx.new(fx_rng)
-	_fx.draw.connect(_draw_fx)
 	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
@@ -118,7 +122,7 @@ func _on_minigame_setup() -> void:
 		_seat_order.append(sidx)
 		var cid: String = str(seat.get("character_id", "bolt"))
 		var rig: CharacterRig = spawn_character_rig(seat, _ramp_start)
-		rig.visual_scale = 0.78 # Side-view glider rig with wings cleanly visible
+		rig.visual_scale = 0.96
 
 		_players[sidx] = {
 			"seat_index": sidx,
@@ -142,6 +146,7 @@ func _on_minigame_setup() -> void:
 	_begin_flight(0)
 	_sync_rigs()
 	queue_redraw()
+	_wing_layer.queue_redraw()
 
 
 func _on_minigame_start() -> void:
@@ -172,6 +177,7 @@ func _on_minigame_tick(delta: float) -> void:
 
 	_sync_rigs()
 	queue_redraw()
+	_wing_layer.queue_redraw()
 
 
 func _on_minigame_time_up() -> void:
@@ -332,14 +338,20 @@ func _resolve_air_bumps() -> void:
 				continue
 			var diff: Vector2 = (b["pos"] as Vector2) - (a["pos"] as Vector2)
 			var dist: float = diff.length()
-			if dist < md and dist > 0.001:
-				var n: Vector2 = diff / dist
+			if dist < md:
+				var n: Vector2 = diff / dist if dist > 0.001 else Vector2.RIGHT
 				var push: float = (md - dist) * 0.5
-				a["pos"] = (a["pos"] as Vector2) - n * push
-				b["pos"] = (b["pos"] as Vector2) + n * push
+				var pa: Vector2 = (a["pos"] as Vector2) - n * push
+				var pb: Vector2 = (b["pos"] as Vector2) + n * push
+				pa.x = clampf(pa.x, _sky_rect.position.x + PLAYER_RADIUS, _sky_rect.end.x - PLAYER_RADIUS)
+				pa.y = maxf(_sky_rect.position.y + 76.0, pa.y)
+				pb.x = clampf(pb.x, _sky_rect.position.x + PLAYER_RADIUS, _sky_rect.end.x - PLAYER_RADIUS)
+				pb.y = maxf(_sky_rect.position.y + 76.0, pb.y)
+				a["pos"] = pa
+				b["pos"] = pb
 				a["vel"] = (a["vel"] as Vector2) - n * AIR_BUMP_IMPULSE
 				b["vel"] = (b["vel"] as Vector2) + n * AIR_BUMP_IMPULSE
-				_fx.ring(((a["pos"] as Vector2) + (b["pos"] as Vector2)) * 0.5, 32.0, Palette.MUSTARD, 0.22)
+				_fx.ring((pa + pb) * 0.5, 32.0, Palette.MUSTARD, 0.22)
 
 
 func _read_player_input(p: Dictionary) -> Dictionary:
@@ -442,25 +454,25 @@ func _draw() -> void:
 	draw_rect(_sky_rect, Palette.NAVY, false, 4.5)
 
 
-func _draw_fx() -> void:
-	# Glider wings drawn above gliding players (tucked on diving)
+func _draw_wings() -> void:
+	# Glider wings drawn behind airborne rigs so character faces and seat tags stay unobstructed
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
 		var st: int = int(p["state"])
 		var pos: Vector2 = p["pos"]
 		if st == FlightState.GLIDING:
 			var wing := PackedVector2Array([
-				pos + Vector2(-52.0, -44.0),
-				pos + Vector2(0.0, -64.0),
-				pos + Vector2(52.0, -44.0),
-				pos + Vector2(0.0, -34.0),
+				pos + Vector2(-68.0, -34.0),
+				pos + Vector2(0.0, -68.0),
+				pos + Vector2(68.0, -34.0),
+				pos + Vector2(0.0, -20.0),
 			])
-			_fx.draw_colored_polygon(wing, p["color"])
-			_fx.draw_polyline(PackedVector2Array([wing[0], wing[1], wing[2], wing[3], wing[0]]), Palette.NAVY, 3.5)
+			_wing_layer.draw_colored_polygon(wing, p["color"])
+			_wing_layer.draw_polyline(PackedVector2Array([wing[0], wing[1], wing[2], wing[3], wing[0]]), Palette.NAVY, 3.5)
 		elif st == FlightState.DIVING:
 			var dive_tri := PackedVector2Array([
-				pos + Vector2(-18.0, -42.0),
-				pos + Vector2(18.0, -42.0),
+				pos + Vector2(-24.0, -48.0),
+				pos + Vector2(24.0, -48.0),
 				pos + Vector2(0.0, -18.0),
 			])
-			_fx.draw_colored_polygon(dive_tri, Palette.RED)
+			_wing_layer.draw_colored_polygon(dive_tri, Palette.RED)

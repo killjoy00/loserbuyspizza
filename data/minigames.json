@@ -163,7 +163,8 @@
       "earlier_shortlist": false,
       "controls_hint": "STICK: Roll & Aim Wave   A: Bump Lunge / Fire Wave",
       "scene_path": "res://minigames/005_last_float/last_float.tscn",
-      "status": "playable"
+      "status": "playable",
+      "intro_objective": "Bump rivals overboard. Fallen players steer revenge waves."
     },
     {
       "catalog_idx": 6,
@@ -196,7 +197,25 @@
       "controls_hint": "DROPPER: Stick, A Drop, B Rotate   SLIDER: Stick Slide Base",
       "scene_path": "res://minigames/006_top_heavy/top_heavy.tscn",
       "status": "playable",
-      "intro_objective": "Drop odd furniture, slide the base, swap every three pieces."
+      "intro_objective": "Drop odd furniture, slide the base, swap every three pieces.",
+      "by_count": {
+        "2": {
+          "format": "Free-for-all",
+          "scoring_mode": "Individual"
+        },
+        "3": {
+          "format": "Free-for-all",
+          "scoring_mode": "Individual"
+        },
+        "5": {
+          "format": "Free-for-all",
+          "scoring_mode": "Individual"
+        },
+        "7": {
+          "format": "Free-for-all",
+          "scoring_mode": "Individual"
+        }
+      }
     },
     {
       "catalog_idx": 7,
@@ -206,7 +225,7 @@
       "folder": "007_pinned_down",
       "title": "Pinned Down!",
       "inspiration": "TowerFall Ascension · Versus",
-      "hook": "Limited arrows, recoveries and catches · 8-player edition ↗",
+      "hook": "Limited arrows, recoveries and catches · 8-player edition",
       "rule": "Each archer has one arrow. Pin rivals to a wall for a point. Teammates can tug them free and take the arrow. Pins expire after three seconds.",
       "playtest_note": "Two teams make the arrows readable. A rescue is also a reload, so running toward danger is often the right move.",
       "player_counts": [
@@ -361,7 +380,7 @@
       "slug": "royal_freight",
       "folder": "012_royal_freight",
       "title": "Royal Freight!",
-      "inspiration": "Killer Queen Black ↗ / Killer Queen Arcade",
+      "inspiration": "Killer Queen Black  / Killer Queen Arcade",
       "hook": "Bank a delivery, push a cart or win a captain’s duel",
       "rule": "Each team has a captain and runners. Win by delivering three crates or pushing the cart home. With six or eight players, winning two captain duels also wins the round. If time expires, compare the teams’ highest progress bars.",
       "playtest_note": "Use the simpler two-goal map for four. Mark each possible victory on the map so it is easy to see a late comeback.",
@@ -1020,7 +1039,7 @@
       "slug": "bail_out",
       "folder": "034_bail_out",
       "title": "Bail Out!",
-      "inspiration": "Astro Duel ↗ / Astro Duel 2",
+      "inspiration": "Astro Duel  / Astro Duel 2",
       "hook": "Ship combat, ejection and a scramble on foot",
       "rule": "Land on a moon, grab a power cell on foot and fly it home. Get hit and you eject, dropping the cell. Hijack an empty ship or jetpack back to your base. The player with the most deliveries wins.",
       "playtest_note": "Keep the pilots large enough to see. For team games, let an ally scoop up a drifting pilot for a quick rescue.",
@@ -1054,7 +1073,7 @@
       "slug": "flash_duel",
       "folder": "035_flash_duel",
       "title": "Flash Duel!",
-      "inspiration": "Samurai GUNN ↗ / Samurai GUNN 2",
+      "inspiration": "Samurai GUNN  / Samurai GUNN 2",
       "hook": "Sword duels, scarce ammunition and a dash earned by parrying",
       "rule": "Start with a blade and one shot. Parry a shot to recharge your weapon or a blade to earn a dash. Score a point for each hit. Rivals return immediately with one second of protection.",
       "playtest_note": "Give the dash an unmistakable windup. Use the same moves for every fighter until players understand the two parries.",
@@ -1767,7 +1786,7 @@
       "folder": "058_crowd_control",
       "title": "Crowd Control!",
       "inspiration": "Geometry Wars: Retro Evolved 2 · Pacifism",
-      "hook": "Exploding gates replace guns in Pacifism · Mode rules ↗",
+      "hook": "Exploding gates replace guns in Pacifism · Mode rules",
       "rule": "Lure a swarm behind your ship. Cross a charged gate to blow up nearby drones. A gate hit by two players at once splits the points.",
       "playtest_note": "Start with this version and a single stick. A second mode could turn on twin-stick shooting and make players pick up their kills before rivals do.",
       "player_counts": [
@@ -1862,7 +1881,7 @@
       "folder": "061_recruit_rush",
       "title": "Recruit Rush!",
       "inspiration": "Last War: Survival",
-      "hook": "Shoot blue barriers to add soldiers and break barrels for upgrades · Gate and barrel guide ↗",
+      "hook": "Shoot blue barriers to add soldiers and break barrels for upgrades · Gate and barrel guide",
       "rule": "Everyone auto-fires up the same road. Steer into a lane to shoot its squad gate. The player who deals the most damage claims its recruits. After 20 seconds the gates vanish and a boss arrives. Most boss damage wins.",
       "playtest_note": "Show a squad as one soldier and a large number. A risky weapon barrel should let a smaller squad beat a bigger one. Everyone keeps a base shooter.",
       "player_counts": [

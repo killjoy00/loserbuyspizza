@@ -25,6 +25,8 @@ func _init(meta: MinigameMeta, title_prefix: String = "") -> void:
 
 	var controls := Label.new()
 	controls.text = "\n".join(Array(meta.controls_hint.split("   ", false)).map(func(c: String) -> String: return c.strip_edges()))
-	Palette.style_label(controls, 44, Palette.NAVY)
+	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	controls.custom_minimum_size.x = WIDTH
+	Palette.style_label(controls, 42, Palette.NAVY)
 	controls.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.PAPER, Palette.NAVY, 0, 4, 20, 8))
 	add_child(controls)

@@ -149,6 +149,19 @@ func _on_minigame_tick(delta: float) -> void:
 	queue_redraw()
 
 
+func _on_seat_leaving(seat_index: int) -> void:
+	if _players.has(seat_index) and int(_players[seat_index]["state"]) == ArcherState.PINNED:
+		var p: Dictionary = _players[seat_index]
+		_arrows.append({
+			"state": "LODGED",
+			"owner": -1,
+			"team": -1,
+			"pos": p["pos"],
+			"dir": Vector2.RIGHT,
+			"angle": float(p["pin_angle"]),
+		})
+
+
 func _on_minigame_time_up() -> void:
 	finish_with_team_totals(_team_scores)
 
@@ -209,10 +222,22 @@ func _read_player_input(p: Dictionary) -> Dictionary:
 	return bot_play(sidx, _compute_bot_input(p))
 
 
+func _steer_around_pillars(pos: Vector2, target: Vector2, strafe_sign: float) -> Vector2:
+	var to_t: Vector2 = target - pos
+	if to_t.length() < 4.0:
+		return Vector2.ZERO
+	var dir: Vector2 = to_t.normalized()
+	if _line_clear_of_pillars(pos, target):
+		return dir
+	var side := Vector2(-dir.y, dir.x) * strafe_sign
+	return (dir * 0.45 + side).normalized()
+
+
 func _compute_bot_input(p: Dictionary) -> Dictionary:
 	var pos: Vector2 = p["pos"]
 	var my_team: int = int(p["team"])
 	var my_seat: int = int(p["seat_index"])
+	var strafe: float = float(p["bot_strafe"])
 
 	# Rescue pinned teammate first (especially if unarmed!)
 	var best_ally_pos := Vector2.ZERO
@@ -227,7 +252,7 @@ func _compute_bot_input(p: Dictionary) -> Dictionary:
 				best_ally_d = d
 				best_ally_pos = o["pos"]
 	if best_ally_d < 90000.0 and (int(p["ammo"]) == 0 or best_ally_d < 360.0):
-		return {"move": (best_ally_pos - pos).normalized(), "shoot": false}
+		return {"move": _steer_around_pillars(pos, best_ally_pos, strafe), "shoot": false}
 
 	# Reload from nearest lodged arrow if unarmed
 	if int(p["ammo"]) <= 0:
@@ -241,8 +266,8 @@ func _compute_bot_input(p: Dictionary) -> Dictionary:
 				best_ad = d
 				best_arr = a["pos"]
 		if best_ad < 90000.0:
-			return {"move": (best_arr - pos).normalized(), "shoot": false}
-		return {"move": (_arena_rect.get_center() - pos).normalized(), "shoot": false}
+			return {"move": _steer_around_pillars(pos, best_arr, strafe), "shoot": false}
+		return {"move": _steer_around_pillars(pos, _arena_rect.get_center(), strafe), "shoot": false}
 
 	# Hunt nearest active enemy
 	var best_enemy_pos := Vector2.ZERO
@@ -258,9 +283,8 @@ func _compute_bot_input(p: Dictionary) -> Dictionary:
 		var to_e: Vector2 = (best_enemy_pos - pos).normalized()
 		var shoot_now: bool = best_ed < BOT_SHOOT_RANGE and _line_clear_of_pillars(pos, best_enemy_pos)
 		if shoot_now:
-			p["facing"] = to_e
 			return {"move": to_e, "shoot": true}
-		var side := Vector2(-to_e.y, to_e.x) * float(p["bot_strafe"]) * 0.45
+		var side := Vector2(-to_e.y, to_e.x) * strafe * 0.45
 		return {"move": (to_e + side).normalized(), "shoot": false}
 
 	return {"move": Vector2.ZERO, "shoot": false}
@@ -275,6 +299,21 @@ func _line_clear_of_pillars(a: Vector2, b: Vector2) -> bool:
 	return true
 
 
+func _project_outside_pillar(pt: Vector2, pr: Rect2) -> Vector2:
+	var left_d: float = absf(pt.x - pr.position.x)
+	var right_d: float = absf(pr.end.x - pt.x)
+	var top_d: float = absf(pt.y - pr.position.y)
+	var bot_d: float = absf(pr.end.y - pt.y)
+	var m: float = minf(minf(left_d, right_d), minf(top_d, bot_d))
+	if m == left_d:
+		return Vector2(pr.position.x - 4.0, clampf(pt.y, pr.position.y, pr.end.y))
+	if m == right_d:
+		return Vector2(pr.end.x + 4.0, clampf(pt.y, pr.position.y, pr.end.y))
+	if m == top_d:
+		return Vector2(clampf(pt.x, pr.position.x, pr.end.x), pr.position.y - 4.0)
+	return Vector2(clampf(pt.x, pr.position.x, pr.end.x), pr.end.y + 4.0)
+
+
 func _step_arrows(delta: float, in_final: bool) -> void:
 	var kept: Array[Dictionary] = []
 	for a in _arrows:
@@ -284,7 +323,7 @@ func _step_arrows(delta: float, in_final: bool) -> void:
 		var nxt: Vector2 = (a["pos"] as Vector2) + (a["dir"] as Vector2) * ARROW_SPEED * delta
 		var stuck: bool = false
 
-		# Check wall or pillar lodge
+		# Check wall or pillar lodge (project pillar hits onto exterior surface so arrows stay reachable!)
 		if not _arena_rect.grow(-8.0).has_point(nxt):
 			nxt.x = clampf(nxt.x, _arena_rect.position.x + 12.0, _arena_rect.end.x - 12.0)
 			nxt.y = clampf(nxt.y, _arena_rect.position.y + 12.0, _arena_rect.end.y - 12.0)
@@ -292,6 +331,7 @@ func _step_arrows(delta: float, in_final: bool) -> void:
 		else:
 			for pr in _pillars:
 				if pr.has_point(nxt):
+					nxt = _project_outside_pillar(nxt, pr)
 					stuck = true
 					break
 
@@ -409,7 +449,6 @@ func _draw() -> void:
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		vp = Vector2(1920.0, 1080.0)
-	var font: Font = Palette.get_display_font()
 	draw_rect(Rect2(Vector2.ZERO, vp), Palette.PAPER, true)
 
 	var outer: Rect2 = _arena_rect.grow(WALL_PAD)
@@ -435,42 +474,55 @@ func _draw() -> void:
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
 		var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
-		var tcol: Color = Palette.RED if int(p["team"]) == 0 else Palette.DARK_TEAL
+		var is_red: bool = int(p["team"]) == 0
+		var tcol: Color = Palette.RED if is_red else Palette.DARK_TEAL
 		draw_arc(pos + Vector2(0.0, 36.0), 46.0, 0.0, TAU, 24, tcol, 5.5)
+		if SessionManager.pattern_markers:
+			if is_red:
+				draw_rect(Rect2(pos + Vector2(-50.0, 26.0), Vector2(18.0, 18.0)), Palette.RED, true)
+				draw_rect(Rect2(pos + Vector2(-50.0, 26.0), Vector2(18.0, 18.0)), Palette.NAVY, false, 2.5)
+			else:
+				var dc := pos + Vector2(-41.0, 35.0)
+				draw_colored_polygon(PackedVector2Array([dc + Vector2(0, -10), dc + Vector2(10, 0), dc + Vector2(0, 10), dc + Vector2(-10, 0)]), Palette.DARK_TEAL)
 		if int(p["state"]) == ArcherState.ACTIVE and int(p["ammo"]) > 0:
 			var fdir: Vector2 = (p["facing"] as Vector2).normalized()
 			var tip: Vector2 = pos + fdir * 66.0
 			draw_line(pos + fdir * 28.0, tip, tcol, 5.0)
 			draw_circle(tip, 6.0, Palette.MUSTARD)
 
-	# Flying & lodged arrows
-	for a in _arrows:
-		var ap: Vector2 = (a["pos"] as Vector2) + _fx.shake_offset
-		var dir: Vector2 = Vector2.from_angle(float(a["angle"]))
-		var col: Color = Palette.MUSTARD if str(a["state"]) == "LODGED" else (Palette.RED if int(a["team"]) == 0 else Palette.DARK_TEAL)
-		draw_line(ap - dir * 24.0, ap + dir * 24.0, Palette.NAVY, 8.0)
-		draw_line(ap - dir * 22.0, ap + dir * 22.0, col, 4.0)
-		if str(a["state"]) == "LODGED":
-			draw_arc(ap, 20.0, 0.0, TAU, 16, Palette.MUSTARD, 3.0)
-
-	# Top team score pill inside arena
-	var sb := Rect2(Vector2(mid_x - 210.0, inner.position.y + 10.0), Vector2(420.0, 44.0))
-	draw_rect(Rect2(sb.position, Vector2(210.0, 44.0)), Palette.RED, true)
-	draw_rect(Rect2(Vector2(mid_x, sb.position.y), Vector2(210.0, 44.0)), Palette.DARK_TEAL, true)
-	draw_rect(sb, Palette.NAVY, false, 3.5)
-	draw_string(font, Vector2(sb.position.x, sb.position.y + 33.0), "RED  %d" % int(_team_scores[0]), HORIZONTAL_ALIGNMENT_CENTER, 210.0, 30, Palette.PAPER)
-	draw_string(font, Vector2(mid_x, sb.position.y + 33.0), "TEAL  %d" % int(_team_scores[1]), HORIZONTAL_ALIGNMENT_CENTER, 210.0, 30, Palette.PAPER)
-
 	draw_rect(inner, Palette.NAVY, false, 4.0)
 
 
 func _draw_fx() -> void:
 	var font: Font = Palette.get_display_font()
-	# Pin rings & countdown on pinned archers
+	var inner := Rect2(_arena_rect.position + _fx.shake_offset, _arena_rect.size)
+	var mid_x: float = inner.get_center().x
+
+	# Flying & lodged arrows above characters so nothing hides them
+	for a in _arrows:
+		var ap: Vector2 = (a["pos"] as Vector2) + _fx.shake_offset
+		var dir: Vector2 = Vector2.from_angle(float(a["angle"]))
+		var col: Color = Palette.MUSTARD if str(a["state"]) == "LODGED" else (Palette.RED if int(a["team"]) == 0 else Palette.DARK_TEAL)
+		_fx.draw_line(ap - dir * 24.0, ap + dir * 24.0, Palette.NAVY, 8.0)
+		_fx.draw_line(ap - dir * 22.0, ap + dir * 22.0, col, 4.0)
+		if str(a["state"]) == "LODGED":
+			_fx.draw_arc(ap, 20.0, 0.0, TAU, 16, Palette.MUSTARD, 3.0)
+
+	# Top team score pill inside arena (drawn above characters)
+	var sb := Rect2(Vector2(mid_x - 210.0, inner.position.y + 10.0), Vector2(420.0, 44.0))
+	_fx.draw_rect(Rect2(sb.position, Vector2(210.0, 44.0)), Palette.RED, true)
+	_fx.draw_rect(Rect2(Vector2(mid_x, sb.position.y), Vector2(210.0, 44.0)), Palette.DARK_TEAL, true)
+	_fx.draw_rect(sb, Palette.NAVY, false, 3.5)
+	_fx.draw_string(font, Vector2(sb.position.x, sb.position.y + 33.0), "RED  %d" % int(_team_scores[0]), HORIZONTAL_ALIGNMENT_CENTER, 210.0, 30, Palette.PAPER)
+	_fx.draw_string(font, Vector2(mid_x, sb.position.y + 33.0), "TEAL  %d" % int(_team_scores[1]), HORIZONTAL_ALIGNMENT_CENTER, 210.0, 30, Palette.PAPER)
+
+	# Pin rings & countdown on pinned archers cleanly above P# tag
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
 		if int(p["state"]) == ArcherState.PINNED:
+			var rig: CharacterRig = p["rig"]
 			var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
 			var frac: float = clampf(float(p["pin_timer"]) / PIN_DURATION, 0.0, 1.0)
 			_fx.draw_arc(pos, 58.0, -PI * 0.5, -PI * 0.5 + TAU * frac, 24, Palette.MUSTARD, 7.0)
-			_fx.draw_string(font, pos + Vector2(-60.0, -106.0), "PINNED!", HORIZONTAL_ALIGNMENT_CENTER, 120.0, 26, Palette.RED)
+			var label_y: float = maxf(130.0, pos.y + rig.get_tag_top() - 8.0)
+			_fx.draw_string(font, Vector2(pos.x - 60.0, label_y), "PINNED!", HORIZONTAL_ALIGNMENT_CENTER, 120.0, 26, Palette.RED)

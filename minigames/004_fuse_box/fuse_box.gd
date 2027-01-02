@@ -73,6 +73,7 @@ func _on_minigame_setup() -> void:
 
 	z_index = ArenaController.Z_FLOOR
 	_fx = GameFx.new(fx_rng)
+	_fx.draw.connect(_draw_fx)
 	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
@@ -114,6 +115,7 @@ func _on_minigame_setup() -> void:
 		var cell: Vector2i = perimeter_cells[i % perimeter_cells.size()]
 		var spos: Vector2 = _tile_center(cell)
 		var cid: String = str(seat.get("character_id", "bolt"))
+		var cdata := Palette.get_character(cid)
 		var rig: CharacterRig = spawn_character_rig(seat, spos)
 		rig.visual_scale = 0.96
 
@@ -121,7 +123,8 @@ func _on_minigame_setup() -> void:
 			"seat_index": sidx,
 			"is_bot": bool(seat.get("is_bot", false)),
 			"rig": rig,
-			"color": Palette.get_character(cid).color,
+			"color": cdata.color,
+			"contrast": cdata.get_contrast_color(),
 			"state": PlayerState.ACTIVE,
 			"pos": spos,
 			"rotate_cd": 0.0,
@@ -137,6 +140,7 @@ func _on_minigame_setup() -> void:
 func _on_seat_leaving(seat_index: int) -> void:
 	for theirs: Array[Dictionary] in [_charges, _blasts]:
 		theirs.assign(theirs.filter(func(c: Dictionary) -> bool: return int(c["owner"]) != seat_index))
+	_recompute_preview_cells()
 
 
 func _on_minigame_start() -> void:
@@ -254,6 +258,7 @@ func _step_players(delta: float, in_hv: bool) -> void:
 				"max_fuse": FINAL_FUSE_DURATION if in_hv else FUSE_DURATION,
 				"range_hops": FINAL_BLAST_RANGE if in_hv else BLAST_RANGE,
 				"color": p["color"],
+				"contrast": p["contrast"],
 			})
 			(p["rig"] as CharacterRig).trigger_squash(Vector2(1.22, 0.80))
 
@@ -279,14 +284,19 @@ func _compute_bot_input(p: Dictionary) -> Dictionary:
 	var pos: Vector2 = p["pos"]
 	var my_cell: Vector2i = _world_to_cell(pos)
 
-	# Escape danger immediately if standing on a pulsing wire preview!
-	if _preview_cells.has(my_cell):
+	var danger_cells: Dictionary = _preview_cells.duplicate()
+	for bl in _blasts:
+		for cell in (bl["cells"] as Dictionary).keys():
+			danger_cells[cell] = true
+
+	# Escape danger immediately if standing on a pulsing wire preview or active blast!
+	if danger_cells.has(my_cell):
 		var best_safe := my_cell
 		var best_d: float = 99999.0
 		for r in range(GRID_ROWS):
 			for c in range(GRID_COLS):
 				var cell := Vector2i(c, r)
-				if not _preview_cells.has(cell):
+				if not danger_cells.has(cell):
 					var d: float = pos.distance_to(_tile_center(cell))
 					if d < best_d:
 						best_d = d
@@ -311,7 +321,7 @@ func _compute_bot_input(p: Dictionary) -> Dictionary:
 			best_rd = d
 			rival_pos = o["pos"]
 
-	var plant: bool = best_rd < TILE_SIZE * 2.2 and _active_charges_for(sidx) < MAX_ACTIVE_CHARGES
+	var plant: bool = best_rd < TILE_SIZE * 2.2 and _active_charges_for(sidx) < MAX_ACTIVE_CHARGES and not _cell_has_charge(my_cell)
 	var rot: bool = false
 	if not plant and float(p["bot_rot_cd"]) <= 0.0 and not _charges.is_empty() and rng.randf() < 0.04:
 		rot = true
@@ -491,8 +501,13 @@ func _draw() -> void:
 
 			if is_blast:
 				draw_rect(tr.grow(-3.0), Color(Palette.RED.r, Palette.RED.g, Palette.RED.b, 0.28), true)
+				if SessionManager.pattern_markers:
+					draw_line(tr.position + Vector2(10, 10), tr.end - Vector2(10, 10), Palette.RED, 4.0)
+					draw_line(Vector2(tr.end.x - 10, tr.position.y + 10), Vector2(tr.position.x + 10, tr.end.y - 10), Palette.RED, 4.0)
 			elif is_prev:
 				draw_rect(tr.grow(-3.0), Color(Palette.MUSTARD.r, Palette.MUSTARD.g, Palette.MUSTARD.b, 0.24 if pulse_on else 0.10), true)
+				if SessionManager.pattern_markers:
+					draw_rect(tr.grow(-10.0), Palette.NAVY, false, 3.0)
 
 			draw_rect(tr, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.10), false, 2.0)
 
@@ -519,12 +534,16 @@ func _draw() -> void:
 		draw_circle(cp, CHARGE_RADIUS, ch["color"])
 		draw_arc(cp, CHARGE_RADIUS, 0.0, TAU, 20, Palette.NAVY, 4.0)
 		draw_arc(cp, CHARGE_RADIUS + 8.0, -PI * 0.5, -PI * 0.5 + TAU * frac, 24, Palette.RED, 5.0)
-		draw_string(font, Vector2(cp.x - 24.0, cp.y + 9.0), "P%d" % (int(ch["owner"]) + 1), HORIZONTAL_ALIGNMENT_CENTER, 48.0, 22, Palette.PAPER)
-
-	if _elapsed >= MAIN_PHASE_DURATION:
-		var badge := Rect2(Vector2(inner.position.x + 12.0, inner.position.y + 10.0), Vector2(220.0, 40.0))
-		draw_rect(badge, Palette.RED, true)
-		draw_rect(badge, Palette.NAVY, false, 3.0)
-		draw_string(font, Vector2(badge.position.x, badge.position.y + 29.0), "HIGH VOLTAGE! 2X KO", HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 24, Palette.PAPER)
+		draw_string(font, Vector2(cp.x - 24.0, cp.y + 9.0), "P%d" % (int(ch["owner"]) + 1), HORIZONTAL_ALIGNMENT_CENTER, 48.0, 22, ch.get("contrast", Palette.PAPER))
 
 	draw_rect(inner, Palette.NAVY, false, 4.5)
+
+
+func _draw_fx() -> void:
+	if _elapsed >= MAIN_PHASE_DURATION:
+		var font: Font = Palette.get_display_font()
+		var inner := Rect2(_board_origin + _fx.shake_offset, _board_rect.size)
+		var badge := Rect2(Vector2(inner.position.x + 12.0, inner.position.y + 10.0), Vector2(220.0, 40.0))
+		_fx.draw_rect(badge, Palette.RED, true)
+		_fx.draw_rect(badge, Palette.NAVY, false, 3.0)
+		_fx.draw_string(font, Vector2(badge.position.x, badge.position.y + 29.0), "HIGH VOLTAGE! 2X KO", HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 24, Palette.PAPER)

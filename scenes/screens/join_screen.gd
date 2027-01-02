@@ -10,6 +10,7 @@ var _ready_stamp: Label
 var _next_step: Label
 var _countdown_timer: float = 0.0
 var _counting_down: bool = false
+var _launched: bool = false
 
 
 func _ready() -> void:
@@ -44,7 +45,7 @@ func _ready() -> void:
 	prompts.add_child(PromptButton.new("START", "CHARACTERS", _open_character_select))
 	prompts.add_child(PromptButton.new("X", "ADD BOT", SessionManager.add_bot_seat))
 	prompts.add_child(PromptButton.new("Y", "REMOVE BOT", _remove_player))
-	prompts.add_child(PromptButton.new("B", "BACK", SceneRouter.go_to.bind("title")))
+	prompts.add_child(PromptButton.new("B", "BACK", _leave_for.bind("title")))
 	prompts.add_child(PromptButton.new("LB", "MATCH SETTINGS", _leave_for.bind("settings")))
 
 	var keys := Label.new()
@@ -71,6 +72,8 @@ func _exit_tree() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _launched:
+		return
 	# Allow already-claimed human seats to toggle READY (A) or leave (B)
 	for seat in SessionManager.get_claimed_seats():
 		if bool(seat["is_bot"]):
@@ -101,7 +104,8 @@ func _physics_process(delta: float) -> void:
 		_countdown_timer -= delta
 		var num: int = maxi(1, int(ceil(_countdown_timer)))
 		_pizza.refresh(SessionManager.seats, num)
-		if _countdown_timer <= 0.0:
+		if _countdown_timer <= 0.0 and not SceneRouter.is_busy():
+			_launched = true
 			_counting_down = false
 			SessionManager.prepare_next_match_round()
 			SceneRouter.go_to("gameplay", "stamp")
@@ -113,11 +117,11 @@ func _physics_process(delta: float) -> void:
 
 ## B from a pad without a seat (or Escape) backs out. A seated pad's B leaves its slice instead.
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("ui_cancel"):
+	if _launched or not event.is_action_pressed("ui_cancel"):
 		return
 	if event is InputEventJoypadButton and InputRouter.get_seat_for_device(event.device) != -1:
 		return
-	SceneRouter.go_to("title", "peel")
+	_leave_for("title")
 
 
 ## A player whose pad is gone leaves first, then the newest bot.
@@ -140,6 +144,9 @@ func _open_character_select() -> void:
 
 ## Nobody stays ready while they are off this screen, or the countdown would be waiting when they return.
 func _leave_for(screen_key: String) -> void:
+	if _launched or SceneRouter.is_busy():
+		return
+	_counting_down = false
 	for s in SessionManager.get_claimed_seats():
 		if not bool(s["is_bot"]):
 			SessionManager.set_seat_ready(int(s["seat_index"]), false)
@@ -156,10 +163,15 @@ func _on_device_join_requested(device_id: int) -> void:
 func _refresh_ui() -> void:
 	var claimed := SessionManager.get_claimed_seats()
 	var ready_count: int = 0
+	var has_human: bool = false
 	for s in claimed:
+		if not bool(s["is_bot"]):
+			has_human = true
 		if bool(s["ready"]) and not InputRouter.get_waiting_seats().has(int(s["seat_index"])):
 			ready_count += 1
-	if claimed.size() < 2:
+	if not has_human:
+		_next_step.text = "JOIN WITH A PAD OR KEYBOARD"
+	elif claimed.size() < 2:
 		_next_step.text = "TWO PLAYERS, OR ADD A BOT"
 	elif ready_count < claimed.size():
 		_next_step.text = "EVERYONE PRESS A TO READY UP"

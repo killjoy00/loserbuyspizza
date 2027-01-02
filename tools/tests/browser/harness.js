@@ -20,6 +20,7 @@ function installPads() {
   };
   window.unplug = index => {
     const pad = pads[index];
+    if (!pad) return;
     pads[index] = null;
     pad.connected = false;
     announce('gamepaddisconnected', pad);
@@ -52,6 +53,9 @@ module.exports = async run => {
     const text = message.text();
     if (text.startsWith('ST ')) last = text;
     else if (/SCRIPT|ERROR/.test(text)) scriptErrors.push(text);
+  });
+  page.on('pageerror', error => {
+    scriptErrors.push(error.stack || error.message || String(error));
   });
 
   // Waits, holds and timeouts all go by the game's clock, so a slow machine only makes the tests take longer.

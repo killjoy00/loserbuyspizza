@@ -176,7 +176,8 @@ func _physics_process(_delta: float) -> void:
 				moved = true
 			if moved:
 				_cursor_by_seat[sidx] = cur
-				SessionManager.set_seat_character(sidx, all_chars[cur].id)
+				if not SessionManager.set_seat_character(sidx, all_chars[cur].id):
+					_refresh_cards()
 			if InputRouter.is_action_just_pressed(sidx):
 				if SessionManager.set_seat_character(sidx, all_chars[cur].id):
 					SessionManager.set_seat_ready(sidx, true)
@@ -186,7 +187,7 @@ func _physics_process(_delta: float) -> void:
 		elif InputRouter.is_secondary_just_pressed(sidx):
 			SessionManager.set_seat_ready(sidx, false)
 
-	if SessionManager.are_all_claimed_ready():
+	if not SceneRouter.is_busy() and SessionManager.are_all_claimed_ready():
 		SceneRouter.go_to("join", "peel") # back to the pizza, which runs the countdown
 
 
@@ -197,10 +198,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _refresh_cards() -> void:
+	var all_chars := Palette.get_all_characters()
 	var claimed := SessionManager.get_claimed_seats()
+	var waiting := InputRouter.get_waiting_seats()
 	var ready_cnt: int = 0
 	for s in claimed:
-		if bool(s["ready"]):
+		if bool(s["ready"]) and not waiting.has(int(s["seat_index"])):
 			ready_cnt += 1
 	_header_ready_lbl.text = "%d/%d READY" % [ready_cnt, claimed.size()]
 
@@ -213,14 +216,19 @@ func _refresh_cards() -> void:
 		var has_live_cursor: bool = false
 
 		for s in claimed:
-			if str(s["character_id"]) == char_id:
+			var sidx: int = int(s["seat_index"])
+			var is_ready: bool = bool(s["ready"])
+			var shown_id: String = str(s["character_id"])
+			if not is_ready and not bool(s["is_bot"]) and _cursor_by_seat.has(sidx) and not all_chars.is_empty():
+				shown_id = all_chars[int(_cursor_by_seat[sidx]) % all_chars.size()].id
+			if shown_id == char_id:
 				var cdata := Palette.get_character(char_id)
 				var tag := Label.new()
-				tag.text = "P%d" % (int(s["seat_index"]) + 1)
+				tag.text = "P%d" % (sidx + 1)
 				Palette.style_label(tag, 40, cdata.get_contrast_color())
 				tag.add_theme_stylebox_override("normal", Palette.make_flat_box(cdata.color, Palette.NAVY, 4, 8, 14, 0))
 				tags_row.add_child(tag)
-				if bool(s["ready"]):
+				if is_ready:
 					locked = true
 				else:
 					has_live_cursor = true

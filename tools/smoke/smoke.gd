@@ -29,18 +29,21 @@ func _ready() -> void:
 			failures += int(why != "")
 			print("%s #%d %s %dp %s" % ["FAIL" if why else "ok  ", meta.catalog_idx, meta.title, count, why if why else str(a)])
 		var most: int = meta.player_counts.max()
-		var ranked := _play(meta, most, [0, most - 1])
-		var left_ok: bool = ranked.size() == most - 2 and not ranked.has(0) and not ranked.has(most - 1)
-		failures += int(not left_ok)
-		print("%s #%d %s %dp, P1 and P%d leave: %s" % ["ok  " if left_ok else "FAIL", meta.catalog_idx, meta.title, most, most, ranked])
-		if meta.scoring_for(6) == "Fixed Teams":
+		if most >= 3:
+			var leavers: Array = [0, most - 1] if most >= 4 else [0]
+			var ranked := _play(meta, most, leavers)
+			var left_ok: bool = ranked.size() == most - leavers.size() and leavers.all(func(s: int) -> bool: return not ranked.has(s))
+			failures += int(not left_ok)
+			print("%s #%d %s %dp, %s leave: %s" % ["ok  " if left_ok else "FAIL", meta.catalog_idx, meta.title, most, leavers, ranked])
+		var team_count: int = 6 if meta.supports_player_count(6) else (8 if meta.supports_player_count(8) else 4)
+		if meta.supports_player_count(team_count) and meta.scoring_for(team_count) == "Fixed Teams":
 			var wrong: int = 0
 			for i in SHORT_HANDED_ROUNDS:
-				var points := _play(meta, 6, [0], LEAVE_AFTER if i % 2 else meta.duration_sec * 0.5, SEED + i)
+				var points := _play(meta, team_count, [0], LEAVE_AFTER if i % 2 else meta.duration_sec * 0.5, SEED + i)
 				if _shown_winner != -1:
 					wrong += int(points.keys().any(func(s: int) -> bool: return (points[s] == 3) != (s % 2 == _shown_winner)))
 			failures += int(wrong > 0)
-			print("%s #%d %s 6p, P1 leaves: wrong team won %d of %d" % ["FAIL" if wrong else "ok  ", meta.catalog_idx, meta.title, wrong, SHORT_HANDED_ROUNDS])
+			print("%s #%d %s %dp, P1 leaves: wrong team won %d of %d" % ["FAIL" if wrong else "ok  ", meta.catalog_idx, meta.title, team_count, wrong, SHORT_HANDED_ROUNDS])
 	get_tree().quit(1 if failures else 0)
 
 

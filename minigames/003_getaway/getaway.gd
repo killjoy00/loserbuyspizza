@@ -172,7 +172,8 @@ func _on_minigame_setup() -> void:
 
 func _on_seat_leaving(seat_index: int) -> void:
 	if seat_index == _thief_seat:
-		_pass_bag()
+		_pass_bag(not is_running)
+
 
 func _on_minigame_start() -> void:
 	for seat_idx in _seat_order:
@@ -235,6 +236,7 @@ func _step_players(delta: float, in_final: bool) -> void:
 			if float(p["state_timer"]) <= 0.0:
 				p["role"] = RoleState.THIEF
 				p["exit_grace"] = PHASE_EXIT_GRACE_SEC
+				p["bot_repath"] = 0.0
 				# Single consistent phase-exit rule: if overlapping a wall, snap to nearest open corridor center
 				var cur_cell: Vector2i = _maze.world_to_tile(p["pos"])
 				if _maze.is_wall(cur_cell):
@@ -246,6 +248,7 @@ func _step_players(delta: float, in_final: bool) -> void:
 			p["state_timer"] = float(p["state_timer"]) - delta
 			if float(p["state_timer"]) <= 0.0:
 				p["role"] = RoleState.CHASER
+				p["bot_repath"] = 0.0
 				(p["rig"] as CharacterRig).set_pose("idle")
 				role = RoleState.CHASER
 
@@ -275,12 +278,13 @@ func _read_move_vector(p: Dictionary, delta: float) -> Vector2:
 		return get_seat_move_vector(seat_idx)
 
 	p["bot_repath"] = float(p["bot_repath"]) - delta
-	if float(p["bot_repath"]) <= 0.0:
+	var diff: Vector2 = (p["bot_target_pos"] as Vector2) - (p["pos"] as Vector2)
+	if float(p["bot_repath"]) <= 0.0 or diff.length() < 16.0:
 		p["bot_repath"] = BOT_REPATH_INTERVAL
 		p["bot_target_pos"] = _compute_bot_target(p)
+		diff = (p["bot_target_pos"] as Vector2) - (p["pos"] as Vector2)
 
-	var diff: Vector2 = (p["bot_target_pos"] as Vector2) - (p["pos"] as Vector2)
-	return bot_play(seat_idx, Vector2.ZERO if diff.length() < 10.0 else diff.normalized())
+	return bot_play(seat_idx, Vector2.ZERO if diff.length() < 8.0 else diff.normalized())
 
 
 func _compute_bot_target(p: Dictionary) -> Vector2:
@@ -347,6 +351,8 @@ func _compute_bot_target(p: Dictionary) -> Vector2:
 	var thief: Dictionary = _players[_thief_seat]
 	var thief_pos: Vector2 = thief["pos"]
 	var target_cell: Vector2i = _maze.world_to_tile(thief_pos)
+	if _maze.is_wall(target_cell):
+		target_cell = _maze.nearest_open_tile(thief_pos)
 	if bool(p["flanker"]):
 		var tvel: Vector2 = thief["vel"]
 		if tvel.length() > 20.0:
@@ -387,6 +393,7 @@ func _check_thief_doors_and_vents() -> void:
 				var dest_pos: Vector2 = _maze.tile_center(dest_cell)
 				thief["pos"] = dest_pos
 				thief["vent_cd"] = VENT_COOLDOWN
+				thief["bot_repath"] = 0.0
 				_fx.ring(vpos, 44.0, Palette.NAVY)
 				_fx.ring(dest_pos, 44.0, Palette.MUSTARD)
 				break
@@ -400,7 +407,7 @@ func _check_tags() -> void:
 		return
 
 	var tpos: Vector2 = thief["pos"]
-	var best_chaser: int = -1
+	var best_chasers: Array[int] = []
 	var best_dist: float = TAG_RADIUS
 	for sidx in _seat_order:
 		if sidx == _thief_seat:
@@ -409,14 +416,15 @@ func _check_tags() -> void:
 		if int(c["role"]) != RoleState.CHASER:
 			continue
 		var d: float = tpos.distance_to(c["pos"])
-		if d < best_dist:
+		if d < best_dist and not is_equal_approx(d, best_dist):
 			best_dist = d
-			best_chaser = sidx
-		elif is_equal_approx(d, best_dist) and best_chaser >= 0 and rng.randf() < 0.5:
-			best_chaser = sidx
+			best_chasers = [sidx]
+		elif is_equal_approx(d, best_dist) and d <= TAG_RADIUS:
+			best_chasers.append(sidx)
 
-	if best_chaser >= 0:
-		_transfer_thief(_thief_seat, best_chaser, "TAGGED!")
+	if not best_chasers.is_empty():
+		var chosen: int = best_chasers[rng.randi_range(0, best_chasers.size() - 1)]
+		_transfer_thief(_thief_seat, chosen, "TAGGED!")
 
 
 func _check_thief_disconnect(delta: float) -> void:
@@ -428,11 +436,11 @@ func _check_thief_disconnect(delta: float) -> void:
 	_thief_disconnect_timer += delta
 	if _thief_disconnect_timer < THIEF_DISCONNECT_TIMEOUT:
 		return
-	_pass_bag()
+	_pass_bag(false)
 
 
 ## The thief is gone: the nearest chaser who is still playing takes the bag.
-func _pass_bag() -> void:
+func _pass_bag(silent_prestart: bool = false) -> void:
 	_thief_disconnect_timer = 0.0
 	var tpos: Vector2 = _players[_thief_seat]["pos"]
 	var best_chaser: int = -1
@@ -446,7 +454,15 @@ func _pass_bag() -> void:
 			best_d = d
 			best_chaser = sidx
 	if best_chaser >= 0:
-		_transfer_thief(_thief_seat, best_chaser, "BAG PASSED!")
+		if silent_prestart:
+			_players[best_chaser]["role"] = RoleState.THIEF
+			_players[best_chaser]["state_timer"] = 0.0
+			_players[best_chaser]["exit_grace"] = 0.0
+			_players[best_chaser]["bot_repath"] = 0.0
+			_thief_seat = best_chaser
+			_sync_rigs()
+		else:
+			_transfer_thief(_thief_seat, best_chaser, "BAG PASSED!")
 
 
 func _transfer_thief(old_seat: int, new_seat: int, label_txt: String) -> void:
@@ -454,11 +470,13 @@ func _transfer_thief(old_seat: int, new_seat: int, label_txt: String) -> void:
 	var new_p: Dictionary = _players[new_seat]
 	old_p["role"] = RoleState.CHASER_STUNNED
 	old_p["state_timer"] = STUN_AFTER_TAG_DURATION
+	old_p["bot_repath"] = 0.0
 	(old_p["rig"] as CharacterRig).set_pose("loss")
 
 	new_p["role"] = RoleState.THIEF_PHASE
 	new_p["state_timer"] = PHASE_ESCAPE_DURATION
 	new_p["exit_grace"] = 0.0
+	new_p["bot_repath"] = 0.0
 	(new_p["rig"] as CharacterRig).set_pose("idle")
 	(new_p["rig"] as CharacterRig).trigger_squash(Vector2(1.28, 0.76))
 
@@ -585,7 +603,7 @@ func _draw() -> void:
 		var wpos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset + Vector2(0.0, 38.0)
 		var role: int = int(p["role"])
 		if role == RoleState.THIEF or role == RoleState.THIEF_PHASE:
-			var ring_col: Color = Palette.MUSTARD if role == RoleState.THIEF_PHASE else Palette.RED
+			var ring_col: Color = Palette.MUSTARD if (role == RoleState.THIEF_PHASE or float(p["exit_grace"]) > 0.0) else Palette.RED
 			draw_arc(wpos, 48.0, 0.0, TAU, 28, ring_col, 6.0)
 		else:
 			draw_arc(wpos, 40.0, 0.0, TAU, 24, Color(Palette.DARK_TEAL.r, Palette.DARK_TEAL.g, Palette.DARK_TEAL.b, 0.55), 3.5)
@@ -596,13 +614,15 @@ func _draw() -> void:
 func _draw_fx() -> void:
 	var font: Font = Palette.get_display_font()
 
-	# Draw THIEF crown & loot bag badge above the active thief
+	# Draw THIEF crown & loot bag badge cleanly above the active thief's P# tag
 	if _players.has(_thief_seat):
 		var tp: Dictionary = _players[_thief_seat]
+		var rig: CharacterRig = tp["rig"]
 		var wpos: Vector2 = (tp["pos"] as Vector2) + _fx.shake_offset
 		var is_phase: bool = int(tp["role"]) == RoleState.THIEF_PHASE
 		var tag_txt: String = "PHASE!" if is_phase else "THIEF"
-		var badge := Rect2(wpos + Vector2(-46.0, -138.0), Vector2(92.0, 26.0))
+		var badge_y: float = maxf(114.0, wpos.y + rig.get_tag_top() - 32.0)
+		var badge := Rect2(Vector2(wpos.x - 46.0, badge_y), Vector2(92.0, 26.0))
 		_fx.draw_rect(badge, Palette.MUSTARD if is_phase else Palette.RED, true)
 		_fx.draw_rect(badge, Palette.NAVY, false, 3.0)
 		_fx.draw_string(font, Vector2(badge.position.x, badge.position.y + 21.0), tag_txt, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 22, Palette.NAVY if is_phase else Palette.PAPER)

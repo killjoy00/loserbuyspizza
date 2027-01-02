@@ -11,6 +11,7 @@ const LOSER_AT := Vector2(1196, 620)
 
 var _receipt: ItemizedBill # one loser
 var _receipt_progress: float = 0.0
+var _drawn_progress: float = -1.0
 var _loser_xs: Array[float] = [] # two or more entries: they hold the receipt between them
 
 
@@ -82,10 +83,15 @@ func _ready() -> void:
 	actions.add_child(btn_rematch)
 	actions.add_child(PromptButton.new("B", "MENU", SceneRouter.go_to.bind("title"), 60))
 
+	add_child(PadBanner.new(Vector2(690, 982)))
+
 	create_tween().tween_callback(btn_rematch.grab_focus).set_delay(1.5)
 
-	var tween := create_tween()
-	tween.tween_property(self, "_receipt_progress", 1.0, 1.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if SessionManager.reduced_motion:
+		_receipt_progress = 1.0
+	else:
+		var tween := create_tween()
+		tween.tween_property(self, "_receipt_progress", 1.0, 1.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _headline_for(losers: Array[Dictionary], player_count: int) -> String:
@@ -129,7 +135,8 @@ func _process(_delta: float) -> void:
 	if _receipt:
 		if _receipt.progress != _receipt_progress:
 			_receipt.progress = _receipt_progress
-	elif _receipt_progress < 1.0:
+	elif _drawn_progress != _receipt_progress:
+		_drawn_progress = _receipt_progress
 		queue_redraw()
 
 

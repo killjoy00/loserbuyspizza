@@ -30,7 +30,7 @@ static func for_round(setting: String, meta: MinigameMeta, last: String = "") ->
 
 static func make_tag(rule: String) -> Label:
 	var tag := Label.new()
-	tag.text = "HOUSE RULE: %s" % NAMES[rule]
+	tag.text = "HOUSE RULE: %s" % str(NAMES.get(rule, rule.to_upper()))
 	tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	Palette.style_label(tag, 44, Palette.NAVY)
 	tag.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.MUSTARD, Palette.NAVY, 5, 4, 20, 8))
