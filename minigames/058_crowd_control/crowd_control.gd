@@ -341,19 +341,24 @@ func _step_drones(delta: float) -> void:
 		dpos = _clamp_pos(dpos + vel * delta, DRONE_RADIUS)
 		d["pos"] = dpos
 
-		# Check drone contact against ACTIVE unshielded players
-		if target_seat >= 0:
-			var tp: Dictionary = _players[target_seat]
-			if float(tp["shield"]) <= 0.0 and dpos.distance_to(tp["pos"]) < hit_dist:
+		# Check drone contact against ALL ACTIVE unshielded players
+		for seat_idx in _seat_order:
+			var tp: Dictionary = _players[seat_idx]
+			if int(tp["state"]) != PlayerState.ACTIVE or float(tp["shield"]) > 0.0:
+				continue
+			if dpos.distance_to(tp["pos"]) < hit_dist:
 				tp["state"] = PlayerState.STUNNED
 				tp["stun_timer"] = STUN_DURATION
-				var away: Vector2 = ((tp["pos"] as Vector2) - dpos).normalized()
+				var diff_hit: Vector2 = (tp["pos"] as Vector2) - dpos
+				var away: Vector2 = diff_hit.normalized() if diff_hit.length() > 0.01 else Vector2.RIGHT
 				(tp["mover"] as TopdownMover).apply_impulse(away * 260.0)
 				(tp["rig"] as CharacterRig).set_pose("loss")
 				(tp["rig"] as CharacterRig).trigger_squash(Vector2(1.26, 0.74))
-				d["pos"] = _clamp_pos(dpos - away * 54.0, DRONE_RADIUS)
+				dpos = _clamp_pos(dpos - away * 54.0, DRONE_RADIUS)
+				d["pos"] = dpos
 				_fx.ring(tp["pos"], 46.0, Palette.RED)
 				_fx.callout((tp["pos"] as Vector2) - Vector2(0.0, 44.0), "ZAPPED!", Palette.RED, 0.75)
+				break
 
 
 func _step_gates(delta: float) -> void:
@@ -431,23 +436,29 @@ func _detonate_gate(g: Dictionary) -> void:
 
 
 func _make_gate(is_mega: bool) -> Dictionary:
-	var pos := _arena_rect.get_center()
-	if not is_mega:
-		for _attempt in range(18):
-			var cand := Vector2(
+	var pos: Vector2 = _arena_rect.get_center()
+	var best_min_d: float = -1.0
+	var attempts: int = 18
+	for _attempt in range(attempts):
+		var cand: Vector2
+		if is_mega:
+			cand = _arena_rect.get_center() + Vector2(rng.randf_range(-260.0, 260.0), rng.randf_range(-140.0, 140.0))
+		else:
+			cand = Vector2(
 				rng.randf_range(_arena_rect.position.x + GATE_WALL_MARGIN, _arena_rect.end.x - GATE_WALL_MARGIN),
 				rng.randf_range(_arena_rect.position.y + GATE_WALL_MARGIN, _arena_rect.end.y - GATE_WALL_MARGIN)
 			)
-			var clear: bool = true
-			for other in _gates:
-				if cand.distance_to(other["pos"]) < 240.0:
-					clear = false
-					break
-			if clear:
-				pos = cand
-				break
-	else:
-		pos = _arena_rect.get_center() + Vector2(rng.randf_range(-160.0, 160.0), rng.randf_range(-90.0, 90.0))
+		var min_d: float = 999999.0
+		for other in _gates:
+			if str(other["state"]) == "COOLDOWN":
+				continue
+			min_d = minf(min_d, cand.distance_to(other["pos"]))
+		if min_d >= 240.0:
+			pos = cand
+			break
+		if min_d > best_min_d:
+			best_min_d = min_d
+			pos = cand
 
 	return {
 		"pos": pos,
@@ -576,7 +587,7 @@ func _draw() -> void:
 			draw_arc(pos + Vector2(0.0, 14.0), 50.0, 0.0, TAU, 24, Color(Palette.LIGHT_TEAL.r, Palette.LIGHT_TEAL.g, Palette.LIGHT_TEAL.b, 0.7), 4.0)
 
 	if _elapsed >= HERDING_PHASE_DURATION:
-		var pill := Rect2(Vector2(inner.position.x + 14.0, inner.position.y + 10.0), Vector2(240.0, 42.0))
+		var pill := Rect2(Vector2(inner.position.x + 14.0, inner.position.y + 10.0), Vector2(316.0, 42.0))
 		draw_rect(pill, Palette.RED, true)
 		draw_rect(pill, Palette.NAVY, false, 3.0)
 		draw_string(font, Vector2(pill.position.x, pill.position.y + 31.0), "SWARM SURGE! 2X GATE", HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 24, Palette.PAPER)

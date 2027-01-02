@@ -21,6 +21,10 @@ var loser_picks: bool = true # last place chooses the next game
 var house_rule_setting: String = "" # a HouseRules key, HouseRules.SURPRISE, or "" for off
 var bot_level: String = "normal" # easy | normal | hard
 var excluded_games: Array[int] = [] # switched off in the game selector
+var reduced_motion: bool = false # disables screen shake and rapid jitter
+var pattern_markers: bool = false # adds shape/symbol markers alongside color cues
+
+var _fullscreen_pref: bool = false
 
 # Seat records indexed 0..7
 # {seat_index, claimed, ready, is_bot, device_id, character_id, total_score, last_round_delta}
@@ -34,6 +38,7 @@ var current_round_number: int = 0
 var current_minigame: MinigameMeta
 var current_rule: String = "" # house rule this round is played under
 var picked_by: int = -1 # the bill holder who chose this round, or -1
+var pending_loser_choices: Array[MinigameMeta] = []
 var history: Array[Dictionary] = [] # one per finished round: {title, points, loser, picked_by, tiebreaker}
 var seat_stats: Dictionary = {} # seat_index -> {presses, moving, time} over the match
 var played_indices: Array[int] = [] # oldest first, kept across rematches so games do not repeat
@@ -62,8 +67,10 @@ func save_settings() -> void:
 	cfg.set_value("match", "house_rule", house_rule_setting)
 	cfg.set_value("match", "bot_level", bot_level)
 	cfg.set_value("match", "excluded_games", excluded_games)
+	cfg.set_value("accessibility", "reduced_motion", reduced_motion)
+	cfg.set_value("accessibility", "pattern_markers", pattern_markers)
 	cfg.set_value("system", "rumble", InputRouter.rumble_enabled)
-	cfg.set_value("system", "fullscreen", is_fullscreen())
+	cfg.set_value("system", "fullscreen", _fullscreen_pref or is_fullscreen())
 	cfg.save(SETTINGS_PATH)
 
 
@@ -85,9 +92,14 @@ func load_settings() -> void:
 	house_rule_setting = rule if HouseRules.NAMES.has(rule) or rule == HouseRules.SURPRISE else ""
 	var level: String = read.call("match", "bot_level", bot_level)
 	bot_level = level if MinigameBase.BOT_SKILL.has(level) else bot_level
-	excluded_games.assign((read.call("match", "excluded_games", []) as Array).filter(func(idx: Variant) -> bool: return idx is int))
+	excluded_games.assign((read.call("match", "excluded_games", []) as Array).filter(func(idx: Variant) -> bool:
+		return idx is int and MinigameRegistry.get_by_idx(int(idx)) != null
+	))
+	reduced_motion = read.call("accessibility", "reduced_motion", reduced_motion)
+	pattern_markers = read.call("accessibility", "pattern_markers", pattern_markers)
 	InputRouter.rumble_enabled = read.call("system", "rumble", true)
-	if read.call("system", "fullscreen", false) and not OS.has_feature("web"): # browsers need a click first
+	_fullscreen_pref = read.call("system", "fullscreen", false)
+	if _fullscreen_pref and not OS.has_feature("web"): # browsers need a click first
 		set_fullscreen(true)
 
 
@@ -96,6 +108,7 @@ func is_fullscreen() -> bool:
 
 
 func set_fullscreen(on: bool) -> void:
+	_fullscreen_pref = on
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
@@ -181,13 +194,15 @@ func leave_match(seat_index: int) -> void:
 	release_seat(seat_index)
 	tiebreaker_seats.erase(seat_index)
 	seat_stats.erase(seat_index)
+	pending_loser_choices.clear()
 	if current_last_place_seat == seat_index: # the bill moves up to whoever is lowest now
 		previous_last_place_seat = seat_index
 		current_last_place_seat = -1
 		var ranked := get_ranked_seats()
 		if not ranked.is_empty():
 			current_last_place_seat = int(ranked[-1]["seat_index"])
-		history[-1]["loser"] = current_last_place_seat
+		if not history.is_empty():
+			history[-1]["loser"] = current_last_place_seat
 		last_place_streak = 1
 	seat_left.emit(seat_index)
 
@@ -261,10 +276,13 @@ func are_all_claimed_ready() -> bool:
 	var claimed := get_claimed_seats()
 	if claimed.size() < 2 or not InputRouter.get_waiting_seats().is_empty():
 		return false
+	var has_human: bool = false
 	for s in claimed:
 		if not bool(s["ready"]):
 			return false
-	return true
+		if not bool(s["is_bot"]):
+			has_human = true
+	return has_human
 
 
 func ensure_minimum_demo_players(target_count: int = 4) -> void:
@@ -279,6 +297,10 @@ func start_new_match() -> void:
 	is_single_minigame_mode = false
 	is_practice = false
 	current_round_number = 0
+	current_minigame = null
+	picked_by = -1
+	pending_loser_choices.clear()
+	last_round_result = null
 	history.clear()
 	seat_stats.clear()
 	last_genre = ""
@@ -295,32 +317,64 @@ func start_new_match() -> void:
 
 
 func start_single_minigame(meta: MinigameMeta) -> bool:
-	ensure_minimum_demo_players(4)
-	while not meta.supports_player_count(get_claimed_seats().size()): # top up with bots to a legal headcount
+	if meta == null:
+		return false
+	var current_count: int = get_claimed_seats().size()
+	var need_demo: bool = current_count < 2
+	var start_count: int = maxi(current_count, 4) if need_demo else current_count
+	var target_count: int = -1
+	for c: int in meta.player_counts:
+		if c >= start_count and c <= MAX_SEATS:
+			if target_count == -1 or c < target_count:
+				target_count = c
+	if target_count == -1 and need_demo:
+		for c: int in meta.player_counts:
+			if c >= 2 and c <= MAX_SEATS:
+				if target_count == -1 or c < target_count:
+					target_count = c
+	if target_count == -1:
+		return false
+	if need_demo:
+		ensure_minimum_demo_players(target_count)
+	while get_claimed_seats().size() < target_count: # top up with bots to a legal headcount
 		if add_bot_seat() == -1:
 			return false
 	start_new_match()
 	is_single_minigame_mode = true
 	current_round_number = 1
 	current_minigame = meta
+	picked_by = -1
 	current_rule = HouseRules.for_round(house_rule_setting, meta, current_rule)
 	return true
 
 
 ## One player and bots. Everyone else keeps their seat and character for the next match.
 func start_practice(meta: MinigameMeta) -> void:
-	var seat_index: int = claim_seat_for_device(InputRouter.last_confirm_device)
-	if seat_index == -1: # full house: a bot makes room
-		remove_last_bot()
-		seat_index = maxi(claim_seat_for_device(InputRouter.last_confirm_device), 0)
-	start_new_match()
+	var seat_index: int = InputRouter.get_seat_for_device(InputRouter.last_confirm_device)
+	if seat_index == -1:
+		seat_index = claim_seat_for_device(InputRouter.last_confirm_device)
+	if seat_index == -1:
+		# All 8 seats are already taken: keep every lobby seat untouched and run on seat 0.
+		seat_index = 0
+	is_single_minigame_mode = false
 	is_practice = true
+	current_round_number = 0
 	current_minigame = meta
 	current_rule = "" # practise the game itself
-	practice_seats.assign([seats[seat_index]])
+	picked_by = -1
+	pending_loser_choices.clear()
+	tiebreaker_active = false
+	tiebreaker_seats.clear()
+	history.clear()
+	seat_stats.clear()
+	var human_seat: Dictionary = seats[seat_index].duplicate()
+	human_seat["is_bot"] = false
+	if str(human_seat.get("character_id", "")).is_empty():
+		human_seat["character_id"] = get_first_unused_character_id()
+	practice_seats.assign([human_seat])
 	var count: int = 4 if meta.supports_player_count(4) else int(meta.player_counts.min())
 	var cast: Array = Palette.get_all_characters().map(func(c: CharacterData) -> String: return c.id)
-	cast.erase(str(seats[seat_index]["character_id"]))
+	cast.erase(str(human_seat["character_id"]))
 	for i in range(MAX_SEATS):
 		if i != seat_index and practice_seats.size() < count:
 			practice_seats.append({"seat_index": i, "is_bot": true, "character_id": cast.pop_front()})
@@ -337,6 +391,7 @@ func get_loser_choices() -> Array[MinigameMeta]:
 
 func prepare_next_match_round(loser_choice: MinigameMeta = null) -> MinigameMeta:
 	current_round_number += 1
+	pending_loser_choices.clear()
 	picked_by = current_last_place_seat if loser_choice else -1
 	current_minigame = loser_choice if loser_choice else _draw_games(1)[0]
 	current_rule = HouseRules.for_round(house_rule_setting, current_minigame, current_rule)
@@ -352,6 +407,7 @@ func _draw_games(how_many: int) -> Array[MinigameMeta]:
 
 func record_round_result(result: RoundResult, round_stats: Dictionary = {}) -> void:
 	last_round_result = result
+	pending_loser_choices.clear()
 	var was_tiebreaker: bool = tiebreaker_active
 	for s in seats:
 		s["last_round_delta"] = 0
@@ -409,10 +465,14 @@ func get_ranked_seats() -> Array[Dictionary]:
 		var db: int = int(b["last_round_delta"])
 		if da != db:
 			return da > db
+		var a_idx: int = int(a["seat_index"])
+		var b_idx: int = int(b["seat_index"])
+		if a_idx == b_idx:
+			return false
 		# MATCH_RULES tiebreak 1: whoever already holds the bill keeps it.
-		if int(a["seat_index"]) == current_last_place_seat or int(b["seat_index"]) == current_last_place_seat:
-			return int(b["seat_index"]) == current_last_place_seat
-		return int(a["seat_index"]) < int(b["seat_index"])
+		if a_idx == current_last_place_seat or b_idx == current_last_place_seat:
+			return b_idx == current_last_place_seat
+		return a_idx < b_idx
 	)
 	return claimed
 

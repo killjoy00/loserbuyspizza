@@ -36,7 +36,7 @@ func go_to(screen_key: String, transition_style: String = "peel") -> void:
 	if is_busy():
 		return
 	_busy_until_ms = Time.get_ticks_msec() + 400
-	if screen_key == "settings" and _current_screen_key != "game_pool": # opened from the title or the lobby
+	if screen_key == "settings" and _current_screen_key != "game_pool" and _current_screen_key != "settings": # opened from the title or the lobby
 		_back["settings"] = _current_screen_key
 	_current_screen_key = screen_key
 	var scene_path: String = str(SCREENS[screen_key])
@@ -44,7 +44,8 @@ func go_to(screen_key: String, transition_style: String = "peel") -> void:
 
 
 func go_back() -> void:
-	go_to(_back[_current_screen_key])
+	if _back.has(_current_screen_key):
+		go_to(_back[_current_screen_key])
 
 
 ## Check this BEFORE advancing match state: 8 pads can all press A during one peel.

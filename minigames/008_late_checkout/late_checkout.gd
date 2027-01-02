@@ -114,6 +114,7 @@ func _on_minigame_setup() -> void:
 		add_child(rig)
 		rig.position = spos
 		rig.configure(str(seat.get("character_id", "bolt")), seat_idx, false, 0.96)
+		rig.bob_phase = rng.randf_range(0.0, TAU)
 
 		_players[seat_idx] = {
 			"seat_index": seat_idx,
@@ -150,6 +151,7 @@ func _on_minigame_setup() -> void:
 		add_child(rig)
 		rig.position = Vector2(nx, ny)
 		rig.configure(cid, -1, false, 0.96)
+		rig.bob_phase = rng.randf_range(0.0, TAU)
 
 		_npcs.append({
 			"rig": rig,
@@ -167,7 +169,10 @@ func _on_minigame_setup() -> void:
 
 func _on_seat_leaving(seat_index: int) -> void:
 	if int(_players[seat_index]["state"]) == PlayerState.CHECKED_OUT:
-		_checkout_count -= 1
+		_checkout_count = maxi(0, _checkout_count - 1)
+		if _checkout_count == 0:
+			_first_checkout_time = -1.0
+
 
 func _on_minigame_start() -> void:
 	pass
@@ -269,16 +274,13 @@ func _step_players(delta: float, in_last_call: bool) -> void:
 				p["dust_cd"] = 0.14
 				_fx.ring(pos + Vector2(0.0, 44.0), 18.0, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.35), 0.28)
 
-		if want_freeze and int(p["freeze_uses"]) > 0:
-			pending_shots.append(seat_idx)
-
 		# Update live progress % on SeatPlate
 		var prog: float = clampf((pos.x - _start_x) / maxf(1.0, _exit_x - _start_x), 0.0, 1.0)
 		var pct: int = clampi(int(round(prog * float(MAX_PROGRESS_SCORE))), 0, MAX_PROGRESS_SCORE)
 		if pct != int(scores.get(seat_idx, 0)):
 			set_seat_score(seat_idx, pct)
 
-		# Check exit crossing
+		# Check exit crossing BEFORE queuing a freeze shot so checked-out players cannot fire
 		if pos.x >= _exit_x:
 			p["state"] = PlayerState.CHECKED_OUT
 			p["finish_time"] = _elapsed
@@ -291,10 +293,25 @@ func _step_players(delta: float, in_last_call: bool) -> void:
 			rig.set_pose("win")
 			rig.trigger_squash(Vector2(0.84, 1.24))
 			_fx.callout(pos - Vector2(0.0, 56.0), "P%d OUT!" % (seat_idx + 1), Palette.DARK_TEAL, 1.15)
+		elif want_freeze and int(p["freeze_uses"]) > 0:
+			pending_shots.append(seat_idx)
 
-	# Resolve all freeze shots on the same tick
+	# Resolve all freeze shots against the same pre-freeze snapshot (same-frame resolution)
+	var newly_frozen: Dictionary = {}
 	for shooter_idx in pending_shots:
-		_fire_freeze_shot(shooter_idx)
+		var hit_seat: int = _resolve_freeze_shot(shooter_idx)
+		if hit_seat >= 0:
+			newly_frozen[hit_seat] = true
+	for victim_idx: int in newly_frozen.keys():
+		var victim: Dictionary = _players[victim_idx]
+		victim["state"] = PlayerState.FROZEN
+		victim["freeze_timer"] = FREEZE_DURATION
+		var rig: CharacterRig = victim["rig"]
+		rig.show_seat_tag = true
+		rig.set_pose("loss")
+		rig.trigger_squash(Vector2(1.26, 0.76))
+		_fx.ring(victim["pos"], 66.0, Palette.LIGHT_TEAL, 0.36)
+		_fx.callout((victim["pos"] as Vector2) - Vector2(0.0, 56.0), "FROZEN!", Palette.LIGHT_TEAL, 1.0)
 
 
 func _read_player_input(p: Dictionary, delta: float, in_last_call: bool) -> Dictionary:
@@ -314,6 +331,7 @@ func _compute_bot_input(p: Dictionary, delta: float, in_last_call: bool) -> Dict
 	var prog: float = clampf((pos.x - _start_x) / maxf(1.0, _exit_x - _start_x), 0.0, 1.0)
 
 	var want_freeze: bool = false
+	var aim_dir := Vector2.ZERO
 	if int(p["freeze_uses"]) > 0:
 		for other_idx in _seat_order:
 			if other_idx == my_seat:
@@ -323,34 +341,38 @@ func _compute_bot_input(p: Dictionary, delta: float, in_last_call: bool) -> Dict
 				continue
 			if float(o["speed_now"]) > WALK_SPEED * BOT_SUSPECT_SPEED_RATIO and pos.distance_to(o["pos"]) <= FREEZE_RANGE * 0.92:
 				want_freeze = true
-				p["facing"] = ((o["pos"] as Vector2) - pos).normalized()
+				aim_dir = ((o["pos"] as Vector2) - pos).normalized()
 				break
 
 	var sprinting: bool = in_last_call or _first_checkout_time >= 0.0 or prog >= float(p["bot_sprint_at"])
+	if want_freeze and aim_dir.length() > 0.1:
+		return {"move": aim_dir, "sprint": sprinting, "freeze": true}
 	if not sprinting:
 		p["bot_pause_timer"] = float(p["bot_pause_timer"]) - delta
 		if float(p["bot_pause_timer"]) <= 0.0:
 			p["bot_pausing"] = not bool(p["bot_pausing"])
 			p["bot_pause_timer"] = rng.randf_range(0.45, 0.95) if bool(p["bot_pausing"]) else rng.randf_range(2.0, 4.4)
 		if bool(p["bot_pausing"]):
-			return {"move": Vector2.ZERO, "sprint": false, "freeze": want_freeze}
+			return {"move": Vector2.ZERO, "sprint": false, "freeze": false}
 
 	var dy: float = clampf(float(p["bot_lane_y"]) - pos.y, -40.0, 40.0)
 	var move_dir := Vector2(1.0, dy * 0.008).normalized()
 	return {
 		"move": move_dir,
 		"sprint": sprinting,
-		"freeze": want_freeze,
+		"freeze": false,
 	}
 
 
-func _fire_freeze_shot(shooter_idx: int) -> void:
+func _resolve_freeze_shot(shooter_idx: int) -> int:
 	var shooter: Dictionary = _players[shooter_idx]
 	if int(shooter["freeze_uses"]) <= 0:
-		return
+		return -1
 	shooter["freeze_uses"] = int(shooter["freeze_uses"]) - 1
 
 	var spos: Vector2 = shooter["pos"]
+	var facing: Vector2 = (shooter["facing"] as Vector2).normalized()
+	var cone_cos: float = 0.25 # wide forward facing cone (~150 deg)
 	var best_rival: int = -1
 	var best_rival_d: float = FREEZE_RANGE
 	for other_idx in _seat_order:
@@ -359,34 +381,29 @@ func _fire_freeze_shot(shooter_idx: int) -> void:
 		var o: Dictionary = _players[other_idx]
 		if int(o["state"]) != PlayerState.BLENDING:
 			continue
-		var d: float = spos.distance_to(o["pos"])
-		if d < best_rival_d:
+		var diff: Vector2 = (o["pos"] as Vector2) - spos
+		var d: float = diff.length()
+		if d < best_rival_d and (d < 42.0 or (diff / d).dot(facing) >= cone_cos):
 			best_rival_d = d
 			best_rival = other_idx
 
 	var best_npc_pos := Vector2.ZERO
 	var best_npc_d: float = FREEZE_RANGE
 	for npc in _npcs:
-		var d: float = spos.distance_to(npc["pos"])
-		if d < best_npc_d:
+		var diff: Vector2 = (npc["pos"] as Vector2) - spos
+		var d: float = diff.length()
+		if d < best_npc_d and (d < 42.0 or (diff / d).dot(facing) >= cone_cos):
 			best_npc_d = d
 			best_npc_pos = npc["pos"]
 
 	if best_rival >= 0 and best_rival_d <= best_npc_d:
-		var victim: Dictionary = _players[best_rival]
-		victim["state"] = PlayerState.FROZEN
-		victim["freeze_timer"] = FREEZE_DURATION
-		var rig: CharacterRig = victim["rig"]
-		rig.show_seat_tag = true
-		rig.set_pose("loss")
-		rig.trigger_squash(Vector2(1.26, 0.76))
-		_fx.ring(victim["pos"], 66.0, Palette.LIGHT_TEAL, 0.36)
-		_fx.callout((victim["pos"] as Vector2) - Vector2(0.0, 56.0), "FROZEN!", Palette.LIGHT_TEAL, 1.0)
-	elif best_npc_d < FREEZE_RANGE:
+		return best_rival
+	if best_npc_d < FREEZE_RANGE:
 		_fx.ring(best_npc_pos, 44.0, Palette.MUSTARD)
 		_fx.callout(best_npc_pos - Vector2(0.0, 52.0), "GUEST!", Palette.NAVY, 0.9)
 	else:
 		_fx.callout(spos - Vector2(0.0, 52.0), "MISS!", Palette.RED, 0.8)
+	return -1
 
 
 func _finish_round() -> void:
@@ -453,30 +470,34 @@ func _draw() -> void:
 		var gx: float = lerpf(_start_x, _exit_x, float(pct) / 100.0)
 		draw_line(Vector2(gx, _lobby_rect.position.y + 46.0), Vector2(gx, _lobby_rect.end.y - 16.0), Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.10), 2.0)
 
-	# Banner for LAST CALL or post-first-checkout countdown
-	if _first_checkout_time >= 0.0:
-		var rem: float = maxf(0.0, POST_FIRST_CHECKOUT_SEC - (_elapsed - _first_checkout_time))
-		var b_rect := Rect2(Vector2(_lobby_rect.get_center().x - 190.0, _lobby_rect.position.y + 10.0), Vector2(380.0, 40.0))
-		draw_rect(b_rect, Palette.RED, true)
-		draw_rect(b_rect, Palette.NAVY, false, 3.0)
-		draw_string(font, Vector2(b_rect.position.x, b_rect.position.y + 30.0), "DOORS CLOSING: %.1fs" % rem, HORIZONTAL_ALIGNMENT_CENTER, b_rect.size.x, 26, Palette.PAPER)
-	elif in_last_call:
-		var b_rect := Rect2(Vector2(_lobby_rect.get_center().x - 160.0, _lobby_rect.position.y + 10.0), Vector2(320.0, 40.0))
-		draw_rect(b_rect, Palette.RED if bell_flash else Palette.MUSTARD, true)
-		draw_rect(b_rect, Palette.NAVY, false, 3.0)
-		draw_string(font, Vector2(b_rect.position.x, b_rect.position.y + 30.0), "LAST CALL!", HORIZONTAL_ALIGNMENT_CENTER, b_rect.size.x, 28, Palette.PAPER if bell_flash else Palette.NAVY)
-
 	draw_rect(_lobby_rect, Palette.NAVY, false, 4.5)
 
 
 func _draw_fx() -> void:
 	var font: Font = Palette.get_display_font()
 
-	# Frost spotlight rings around frozen rivals
+	# Banner for LAST CALL or post-first-checkout countdown (drawn above characters)
+	var in_last_call: bool = _elapsed >= BLEND_PHASE_DURATION
+	var bell_flash: bool = in_last_call and sin(_elapsed * TAU * flash_hz(BELL_FLASH_HZ)) >= 0.0
+	if _first_checkout_time >= 0.0:
+		var rem: float = maxf(0.0, POST_FIRST_CHECKOUT_SEC - (_elapsed - _first_checkout_time))
+		var b_rect := Rect2(Vector2(_lobby_rect.get_center().x - 190.0, _lobby_rect.position.y + 10.0), Vector2(380.0, 40.0))
+		_fx.draw_rect(b_rect, Palette.RED, true)
+		_fx.draw_rect(b_rect, Palette.NAVY, false, 3.0)
+		_fx.draw_string(font, Vector2(b_rect.position.x, b_rect.position.y + 30.0), "DOORS CLOSING: %.1fs" % rem, HORIZONTAL_ALIGNMENT_CENTER, b_rect.size.x, 26, Palette.PAPER)
+	elif in_last_call:
+		var b_rect := Rect2(Vector2(_lobby_rect.get_center().x - 160.0, _lobby_rect.position.y + 10.0), Vector2(320.0, 40.0))
+		_fx.draw_rect(b_rect, Palette.RED if bell_flash else Palette.MUSTARD, true)
+		_fx.draw_rect(b_rect, Palette.NAVY, false, 3.0)
+		_fx.draw_string(font, Vector2(b_rect.position.x, b_rect.position.y + 30.0), "LAST CALL!", HORIZONTAL_ALIGNMENT_CENTER, b_rect.size.x, 28, Palette.PAPER if bell_flash else Palette.NAVY)
+
+	# Frost spotlight rings around frozen rivals with timer cleanly above P# tag
 	for seat_idx in _seat_order:
 		var p: Dictionary = _players[seat_idx]
 		if int(p["state"]) == PlayerState.FROZEN:
+			var rig: CharacterRig = p["rig"]
 			var pos: Vector2 = p["pos"]
 			_fx.draw_circle(pos + Vector2(0.0, 32.0), 54.0, Color(Palette.LIGHT_TEAL.r, Palette.LIGHT_TEAL.g, Palette.LIGHT_TEAL.b, 0.28))
 			_fx.draw_arc(pos + Vector2(0.0, 32.0), 54.0, 0.0, TAU, 28, Palette.LIGHT_TEAL, 5.0)
-			_fx.draw_string(font, pos + Vector2(-50.0, -96.0), "%.1fs" % float(p["freeze_timer"]), HORIZONTAL_ALIGNMENT_CENTER, 100.0, 26, Palette.NAVY)
+			var ty: float = maxf(130.0, pos.y + rig.get_tag_top() - 8.0)
+			_fx.draw_string(font, Vector2(pos.x - 50.0, ty), "%.1fs" % float(p["freeze_timer"]), HORIZONTAL_ALIGNMENT_CENTER, 100.0, 26, Palette.NAVY)

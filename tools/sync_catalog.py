@@ -58,10 +58,10 @@ def main() -> None:
         catalog_id = extract_attr(attrs, "id")
 
         h3_match = re.search(r"<h3>(.*?)</h3>", body, re.S)
-        inspiration = clean_html(h3_match.group(1)).rstrip("↗").strip() if h3_match else ""
+        inspiration = clean_html(h3_match.group(1)).replace("↗", "").strip() if h3_match else ""
 
         hook_match = re.search(r'<div class="hook">(.*?)</div>', body, re.S)
-        hook = clean_html(hook_match.group(1)) if hook_match else ""
+        hook = clean_html(hook_match.group(1)).replace("↗", "").strip() if hook_match else ""
 
         rule_match = re.search(r'<p class="rule"><strong>(.*?)</strong>\s*(.*?)</p>', body, re.S)
         if not rule_match:
@@ -90,7 +90,7 @@ def main() -> None:
             "Duel": "Duel",
             "Teams": "Fixed Teams",
             "Pairs": "Pairs",
-            "One vs. the rest": "Individual",
+            "One vs. the rest": "Fixed 1vRest",
             "All together": "Co-op",
         }.get(fmt, "Individual")
 

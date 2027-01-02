@@ -149,7 +149,8 @@ func _on_minigame_setup() -> void:
 
 
 func _on_seat_leaving(seat_index: int) -> void:
-	_bot_plans.erase(seat_index)
+	for per_seat: Dictionary in [_seat_info, _checks_paid, _last_delta, _bot_bias, _bot_plans]:
+		per_seat.erase(seat_index)
 	if _phase_timer.phase_name == PHASE_PICKING: # a check already revealed keeps the number it was judged by
 		_payers_required = _compute_payers_required(active_seats.size() - 1)
 
@@ -195,7 +196,7 @@ func _on_minigame_time_up() -> void:
 
 
 func _compute_payers_required(player_count: int) -> int:
-	return int((maxi(MIN_PLAYERS, player_count) + 1) / COLUMN_COUNT)
+	return maxi(1, int((player_count + 1) / COLUMN_COUNT))
 
 
 func _multiplier_for_check(check_idx: int) -> int:
@@ -230,19 +231,21 @@ func _begin_check(check_idx: int) -> void:
 
 func _plan_bots_for_check() -> void:
 	_bot_plans.clear()
-	var n: int = clampi(active_seats.size(), MIN_PLAYERS, MAX_PLAYERS)
-	var base_prob: float = float(EQUILIBRIUM_PAY_RATE.get(n, 0.50))
+	var n: int = clampi(active_seats.size(), 2, MAX_PLAYERS)
+	var base_prob: float = float(EQUILIBRIUM_PAY_RATE.get(n, 0.55))
 	var history_shift: float = 0.0
 	if _last_check_covered < 0:
 		history_shift = BOT_BOUNCE_SHIFT
 	elif _last_check_covered > 0:
 		history_shift = BOT_COVER_SHIFT
+	var skill: float = float(BOT_SKILL[bot_level])
 
 	for seat_idx in _seat_order:
 		var seat: Dictionary = _seat_info[seat_idx]
 		if not bool(seat.get("is_bot", false)):
 			continue
-		var prob: float = clampf(base_prob + float(_bot_bias.get(seat_idx, 0.0)) + history_shift, BOT_PAY_PROB_MIN, BOT_PAY_PROB_MAX)
+		var smart_prob: float = clampf(base_prob + float(_bot_bias.get(seat_idx, 0.0)) + history_shift, BOT_PAY_PROB_MIN, BOT_PAY_PROB_MAX)
+		var prob: float = lerpf(0.50, smart_prob, skill)
 		var delay: float = rng.randf_range(BOT_LOCK_TIME_MIN, BOT_LOCK_TIME_MAX)
 		var pick: int = CHOICE_PAY if rng.randf() < prob else CHOICE_DODGE
 		_bot_plans[seat_idx] = {
@@ -274,6 +277,8 @@ func _step_bots() -> void:
 		if elapsed >= float(plan["delay"]):
 			plan["locked"] = true
 			_secret.set_choice(seat_idx, int(plan["choice"]), false)
+			if stats.has(seat_idx):
+				stats[seat_idx]["presses"] = int(stats[seat_idx]["presses"]) + 1
 
 
 func _enter_reveal() -> void:
@@ -372,7 +377,7 @@ func _enter_settle() -> void:
 
 		var slot_rect: Rect2 = strip_slots.get(seat_idx, Rect2(960, 820, 120, 60))
 		var label_col: Color = Palette.DARK_TEAL if pts > 0 else (Palette.RED if pts < 0 else Palette.NAVY)
-		_fx.score_card(Vector2(slot_rect.get_center().x, slot_rect.end.y + 52.0), pts, label_col, SETTLE_SEC * 0.9)
+		_fx.score_card(Vector2(slot_rect.get_center().x, slot_rect.position.y - 12.0), pts, label_col, SETTLE_SEC * 0.9)
 
 
 func _finish_round() -> void:
@@ -491,8 +496,8 @@ func _draw_receipt_header(rect: Rect2, font: Font) -> void:
 	var is_final: bool = check_num == CHECKS_PER_ROUND
 	var pulse_scale: float = 1.0
 	if is_final:
-		pulse_scale = 1.0 + 0.04 * sin(_visual_time * TAU * flash_hz(FINAL_CHECK_PULSE_HZ))
-	var badge_w: float = 340.0 * pulse_scale
+		pulse_scale = 1.0 + (0.0 if SessionManager.reduced_motion else 0.04 * sin(_visual_time * TAU * flash_hz(FINAL_CHECK_PULSE_HZ)))
+	var badge_w: float = 420.0 * pulse_scale
 	var badge_h: float = 72.0 * pulse_scale
 	var badge_rect := Rect2(
 		Vector2(r.get_center().x - badge_w * 0.5, r.position.y + 22.0 + (72.0 - badge_h) * 0.5),

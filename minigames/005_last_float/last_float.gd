@@ -35,10 +35,9 @@ const SPAWN_SHIELD_DURATION: float = 1.0
 
 var round_seed: int = 0
 var _center: Vector2 = Vector2(960.0, 520.0)
-var _start_radius: float = 385.0
-var _current_radius: float = 385.0
+var _start_radius: float = 355.0
+var _current_radius: float = 355.0
 var _elapsed: float = 0.0
-var _rng := RandomNumberGenerator.new()
 var _fx: GameFx
 
 # seat_index -> Dictionary state record
@@ -50,20 +49,18 @@ var _bursts: Array[Dictionary] = [] # [{pos, radius, life, max_life, kind}]
 
 
 func _on_minigame_setup() -> void:
-	if round_seed != 0:
-		_rng.seed = round_seed
-	else:
-		_rng.randomize()
-	if _fx == null:
-		_fx = GameFx.new(fx_rng)
-		_fx.draw.connect(_draw_bursts)
-		add_child(_fx)
+	for child in get_children():
+		child.queue_free()
+	z_index = ArenaController.Z_FLOOR
+	_fx = GameFx.new(fx_rng)
+	_fx.draw.connect(_draw_bursts)
+	add_child(_fx)
 	var arena := ArenaController.playable_rect(get_viewport_rect().size, 80.0)
-	_center = arena.get_center() + Vector2(0.0, 12.0)
+	_center = arena.get_center()
 
-	# Scale starting float slightly by headcount so 2p feels tight and 8p has breathing room
+	# Scale starting float by headcount while keeping WAVE_AIM orbit inside playable_rect at 8p
 	var count: int = maxi(2, active_seats.size())
-	_start_radius = clampf(320.0 + float(count - 2) * 14.0, 320.0, 405.0)
+	_start_radius = clampf(300.0 + float(count - 2) * 9.0, 300.0, 354.0)
 	_current_radius = _start_radius
 	_elapsed = 0.0
 	_players.clear()
@@ -204,12 +201,11 @@ func _trigger_ring_out(p: Dictionary) -> void:
 	# Credit ring-out score to whoever last bumped/waved this player within the credit window
 	var attacker_idx: int = int(p["last_bumped_by"])
 	var bump_age: float = _elapsed - float(p["last_bump_time"])
-	if attacker_idx != -1 and attacker_idx != victim_idx and bump_age <= BUMP_CREDIT_WINDOW:
+	if attacker_idx != -1 and attacker_idx != victim_idx and bump_age <= BUMP_CREDIT_WINDOW and _players.has(attacker_idx):
 		add_seat_score(attacker_idx, 1)
 		var attacker_data := Palette.get_character(str(_players[attacker_idx]["character_id"]))
 		_fx.callout(splash_world + Vector2(0, -48), "P%d +1!" % (attacker_idx + 1), attacker_data.color, 0.95, true)
-		if _players.has(attacker_idx):
-			(_players[attacker_idx]["rig"] as CharacterRig).trigger_squash(Vector2(1.25, 0.8))
+		(_players[attacker_idx]["rig"] as CharacterRig).trigger_squash(Vector2(1.25, 0.8))
 	else:
 		_fx.callout(splash_world + Vector2(0, -48), "SPLASH!", Palette.RED, 0.95, true)
 
@@ -236,14 +232,15 @@ func _step_wave_aim(p: Dictionary, delta: float) -> void:
 		angle += clampf(diff, -3.4 * delta, 3.4 * delta)
 	p["wave_angle"] = angle
 
-	var orbit_r: float = _current_radius + 92.0
+	var orbit_r: float = _current_radius + 64.0
 	p["deck_pos"] = Vector2(cos(angle), sin(angle)) * orbit_r
 
 	var fire_early: bool = false
+	var sidx: int = int(p["seat_index"])
 	if not bool(p["is_bot"]):
-		fire_early = is_seat_action_just_pressed(int(p["seat_index"]))
-	elif float(p["state_timer"]) < 0.75:
-		fire_early = true
+		fire_early = is_seat_action_just_pressed(sidx)
+	else:
+		fire_early = bool(bot_play(sidx, float(p["state_timer"]) < 0.75, [], "wave_fire"))
 
 	if fire_early or float(p["state_timer"]) <= 0.0:
 		_launch_revenge_wave(p)
@@ -252,7 +249,7 @@ func _step_wave_aim(p: Dictionary, delta: float) -> void:
 func _launch_revenge_wave(p: Dictionary) -> void:
 	var owner_idx: int = int(p["seat_index"])
 	var angle: float = float(p["wave_angle"])
-	var start_pos: Vector2 = Vector2(cos(angle), sin(angle)) * (_current_radius + 68.0)
+	var start_pos: Vector2 = Vector2(cos(angle), sin(angle)) * (_current_radius + 54.0)
 	var surge_dir: Vector2 = (-start_pos).normalized()
 
 	_waves.append({
@@ -280,8 +277,8 @@ func _step_wave_wait(p: Dictionary, delta: float) -> void:
 		p["state_timer"] = SPLASH_IN_DURATION
 		p["splash_from"] = p["deck_pos"]
 		# Land safely inside the current shrinking float
-		var land_angle: float = float(p["wave_angle"]) + PI + _rng.randf_range(-0.45, 0.45)
-		var land_r: float = _current_radius * _rng.randf_range(0.15, 0.42)
+		var land_angle: float = float(p["wave_angle"]) + PI + rng.randf_range(-0.45, 0.45)
+		var land_r: float = _current_radius * rng.randf_range(0.15, 0.42)
 		p["splash_to"] = Vector2(cos(land_angle), sin(land_angle)) * land_r
 
 
@@ -315,8 +312,8 @@ func _resolve_player_collisions() -> void:
 			var pb: Vector2 = b["deck_pos"]
 			var delta_pos: Vector2 = pb - pa
 			var dist: float = delta_pos.length()
-			if dist < min_dist and dist > 0.001:
-				var normal: Vector2 = delta_pos / dist
+			if dist < min_dist:
+				var normal: Vector2 = (delta_pos / dist) if dist > 0.001 else Vector2.RIGHT
 				var overlap: float = (min_dist - dist) * 0.52
 				a["deck_pos"] = pa - normal * overlap
 				b["deck_pos"] = pb + normal * overlap
@@ -409,7 +406,7 @@ func _sync_all_rig_transforms() -> void:
 			PlayerState.WAVE_AIM:
 				rig.visible = true
 				rig.position = world_pos + Vector2(0.0, -8.0)
-				rig.z_index = ArenaController.Z_FOREGROUND
+				rig.z_index = ArenaController.Z_FALLEN if deck_pos.y < 0.0 else ArenaController.character_z(world_pos.y)
 			PlayerState.WAVE_SURGE:
 				rig.visible = false
 			PlayerState.SPLASH_IN:
@@ -424,7 +421,7 @@ func _get_sumo_input(p: Dictionary) -> Vector2:
 	var sidx: int = int(p["seat_index"])
 	if not bool(p["is_bot"]):
 		return get_seat_move_vector(sidx)
-	return bot_play(sidx, _bot_sumo_move(p))
+	return bot_play(sidx, _bot_sumo_move(p), [], "sumo_move")
 
 
 func _bot_sumo_move(p: Dictionary) -> Vector2:
@@ -456,7 +453,7 @@ func _wants_dash(p: Dictionary, input_vec: Vector2) -> bool:
 	var sidx: int = int(p["seat_index"])
 	if not bool(p["is_bot"]):
 		return is_seat_action_just_pressed(sidx)
-	return bot_play(sidx, _bot_wants_dash(p, input_vec))
+	return bot_play(sidx, _bot_wants_dash(p, input_vec), [], "dash")
 
 
 func _bot_wants_dash(p: Dictionary, input_vec: Vector2) -> bool:
@@ -478,7 +475,7 @@ func _get_wave_aim_input(p: Dictionary) -> Vector2:
 	var sidx: int = int(p["seat_index"])
 	if not bool(p["is_bot"]):
 		return get_seat_move_vector(sidx)
-	return bot_play(sidx, _bot_wave_aim(p))
+	return bot_play(sidx, _bot_wave_aim(p), [], "wave_aim")
 
 
 func _bot_wave_aim(p: Dictionary) -> Vector2:
@@ -520,6 +517,9 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, vp), Palette.WATER, true)
 	_draw_water_stripes(vp)
 
+	# Apply screen shake to platform, rings, and waves so they stay locked to characters
+	draw_set_transform(_fx.shake_offset)
+
 	# 2. Floating platform (isometric depth rim + calm paper top + danger edge stripe)
 	_draw_floating_platform()
 
@@ -528,6 +528,8 @@ func _draw() -> void:
 
 	# 4. Active surging revenge waves
 	_draw_revenge_waves()
+
+	draw_set_transform(Vector2.ZERO)
 
 
 func _draw_water_stripes(vp: Vector2) -> void:

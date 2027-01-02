@@ -8,7 +8,8 @@ const DATA_PATH: String = "res://data/trivia_questions.json"
 
 static var _cache: Array[Dictionary] = []
 static var _session_used_ids: Dictionary = {} # qid -> true
-static var _last_draw_seed: int = 0
+static var _seed_snapshots: Dictionary = {} # rng_seed -> Dictionary snapshot of used IDs before that draw
+static var _seed_order: Array[int] = []
 
 
 static func _ensure_loaded() -> void:
@@ -29,7 +30,8 @@ static func _ensure_loaded() -> void:
 
 static func clear_session_history() -> void:
 	_session_used_ids.clear()
-	_last_draw_seed = 0
+	_seed_snapshots.clear()
+	_seed_order.clear()
 
 
 static func draw_questions(count: int, rng: RandomNumberGenerator, rng_seed: int, max_prompt_chars: int = 90, max_answer_chars: int = 34) -> Array[Dictionary]:
@@ -37,22 +39,31 @@ static func draw_questions(count: int, rng: RandomNumberGenerator, rng_seed: int
 	if _cache.is_empty():
 		return []
 
-	# Exact same-seed replay resets session exclusion so two runs with the same seed match 1:1.
-	if rng_seed != 0 and rng_seed == _last_draw_seed:
-		_session_used_ids.clear()
-	_last_draw_seed = rng_seed
+	# Reuse the exact pre-draw exclusion snapshot when replaying any previously seen seed
+	# so even non-consecutive replays (Seed A -> Seed B -> Seed A) match 1:1.
+	var exclude_ids: Dictionary = _session_used_ids
+	if rng_seed != 0:
+		if _seed_snapshots.has(rng_seed):
+			exclude_ids = _seed_snapshots[rng_seed]
+		else:
+			_seed_snapshots[rng_seed] = _session_used_ids.duplicate()
+			_seed_order.append(rng_seed)
+			while _seed_order.size() > 64:
+				_seed_snapshots.erase(_seed_order.pop_front())
+			exclude_ids = _seed_snapshots[rng_seed]
 
-	var eligible: Array[Dictionary] = _filter_eligible(max_prompt_chars, max_answer_chars, true)
+	var eligible: Array[Dictionary] = _filter_eligible(max_prompt_chars, max_answer_chars, exclude_ids)
 	if eligible.size() < count:
-		_session_used_ids.clear()
-		eligible = _filter_eligible(max_prompt_chars, max_answer_chars, false)
+		if exclude_ids == _session_used_ids:
+			_session_used_ids.clear()
+		eligible = _filter_eligible(max_prompt_chars, max_answer_chars, {})
 	if eligible.is_empty():
 		return []
 
 	var target_diffs: Array[Array] = [
 		["Easy"],
 		["Easy", "Medium"],
-		["Medium"],
+		["Medium", "Hard"],
 	]
 	var chosen: Array[Dictionary] = []
 	var used_cats: Dictionary = {}
@@ -77,11 +88,11 @@ static func draw_questions(count: int, rng: RandomNumberGenerator, rng_seed: int
 	return chosen
 
 
-static func _filter_eligible(max_prompt_chars: int, max_answer_chars: int, skip_used: bool) -> Array[Dictionary]:
+static func _filter_eligible(max_prompt_chars: int, max_answer_chars: int, exclude_ids: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for q in _cache:
 		var qid: String = str(q.get("id", ""))
-		if skip_used and _session_used_ids.has(qid):
+		if not exclude_ids.is_empty() and exclude_ids.has(qid):
 			continue
 		var prompt: String = str(q.get("prompt", ""))
 		if prompt.is_empty() or prompt.length() > max_prompt_chars:

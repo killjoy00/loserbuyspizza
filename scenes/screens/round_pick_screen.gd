@@ -7,7 +7,7 @@ const BOT_PICK_SEC: float = 1.8
 const OPENING_BEAT: float = 0.6 # so the press that left the standings cannot also pick
 
 var _seat: Dictionary
-var _games: Array[MinigameMeta] = SessionManager.get_loser_choices()
+var _games: Array[MinigameMeta] = []
 var _cards: Array[Button] = []
 var _clock_lbl: Label
 var _time_left: float = PICK_SEC
@@ -16,6 +16,16 @@ var _picked: bool = false
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	if not SessionManager.pending_loser_choices.is_empty():
+		_games.assign(SessionManager.pending_loser_choices)
+		SessionManager.pending_loser_choices.clear()
+	else:
+		_games = SessionManager.get_loser_choices()
+	if _games.is_empty() or SessionManager.current_last_place_seat < 0 or SessionManager.current_last_place_seat >= SessionManager.seats.size():
+		_picked = true
+		SessionManager.prepare_next_match_round()
+		SceneRouter.go_to("gameplay", "peel")
+		return
 	_seat = SessionManager.seats[SessionManager.current_last_place_seat]
 	var is_bot: bool = bool(_seat["is_bot"])
 	if is_bot:
@@ -48,6 +58,8 @@ func _ready() -> void:
 	prompt.position = Vector2(1330, 924)
 	prompt.visible = not is_bot
 	add_child(prompt)
+
+	add_child(PadBanner.new(Vector2(66, 1004)))
 
 
 func _build_card(meta: MinigameMeta) -> Button:

@@ -39,6 +39,17 @@ func _ready() -> void:
 	_mount_current_minigame()
 
 
+func _exit_tree() -> void:
+	if SessionManager.seat_left.is_connected(_on_seat_left):
+		SessionManager.seat_left.disconnect(_on_seat_left)
+
+
+func cancel_for_menu() -> void:
+	_finishing = true
+	if _minigame:
+		_minigame.is_running = false
+
+
 func _build_hud() -> void:
 	# Centered top stopwatch (keep upper right clear per design guide)
 	var watch_panel := PanelContainer.new()
@@ -142,6 +153,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_intro_time += delta
 	if not _waits_for_players():
+		if _ready_prompt and is_instance_valid(_ready_prompt.get_parent()):
+			(_ready_prompt.get_parent() as CanvasItem).visible = false
 		if _intro_time >= INTRO_DURATION:
 			_peel_intro_and_start()
 		return
@@ -153,7 +166,8 @@ func _physics_process(delta: float) -> void:
 			(_plates_by_seat[seat_index] as SeatPlate).is_ready = true
 	var confirmed: int = here.filter(func(s: int) -> bool: return (_plates_by_seat[s] as SeatPlate).is_ready).size()
 	var needed: int = 1 if SessionManager.instructions_wait == SessionManager.Wait.ONE_PLAYER else maxi(here.size(), 1)
-	_ready_prompt.text = "START" if needed == 1 else "READY  %d/%d" % [confirmed, needed]
+	if _ready_prompt:
+		_ready_prompt.text = "START" if needed == 1 else "READY  %d/%d" % [confirmed, needed]
 	if confirmed >= needed:
 		_peel_intro_and_start()
 
@@ -181,7 +195,7 @@ func _peel_intro_and_start() -> void:
 	tween.tween_callback(_intro_ribbon.hide)
 	tween.tween_interval(FIND_YOURSELF_BEAT)
 	tween.tween_callback(func() -> void:
-		if _minigame:
+		if _minigame and not _finishing:
 			_minigame.start_round()
 	)
 
@@ -198,17 +212,22 @@ func _on_round_finished(result: RoundResult) -> void:
 	if SessionManager.is_practice:
 		_show_practice_result(result)
 		await get_tree().create_timer(PRACTICE_HOLD, false).timeout
-		SceneRouter.go_to("gameplay", "stamp")
+		if is_inside_tree():
+			SceneRouter.go_to("gameplay", "stamp")
 		return
 	SessionManager.record_round_result(result, _minigame.stats)
 	# Hold the last action for a beat before stamping into Standings
-	await get_tree().create_timer(POST_ROUND_HOLD).timeout
-	SceneRouter.go_to("standings", "stamp")
+	await get_tree().create_timer(POST_ROUND_HOLD, false).timeout
+	if is_inside_tree():
+		SceneRouter.go_to("standings", "stamp")
 
 
 ## Practice keeps no score, so this is the only word on how it went.
 func _show_practice_result(result: RoundResult) -> void:
-	var you: int = _player_seats()[0]
+	var humans := _player_seats()
+	if humans.is_empty():
+		return
+	var you: int = humans[0]
 	var place: int = 1 + result.match_points.values().filter(func(pts: int) -> bool: return pts > int(result.match_points[you])).size()
 	var stamp := Label.new()
 	stamp.text = "YOU CAME %s OF %d" % [RoundResult.ordinal(place), result.match_points.size()]
@@ -228,7 +247,7 @@ func _on_seat_left(seat_index: int) -> void:
 	if _plates_by_seat.has(seat_index):
 		(_plates_by_seat[seat_index] as SeatPlate).queue_free()
 		_plates_by_seat.erase(seat_index)
-	if not _finishing:
+	if not _finishing and _minigame:
 		_minigame.remove_seat(seat_index)
 
 

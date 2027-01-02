@@ -31,6 +31,7 @@ func _ready() -> void:
 		btn.text = preset
 		btn.custom_minimum_size = Vector2(344, 70)
 		Palette.style_button(btn, 36, false)
+		btn.mouse_entered.connect(btn.grab_focus)
 		btn.pressed.connect(func() -> void:
 			SessionManager.excluded_games.assign(_games.filter(func(m: MinigameMeta) -> bool: return not _preset_keeps(preset, m)).map(func(m: MinigameMeta) -> int: return m.catalog_idx))
 			_changed()
@@ -81,7 +82,7 @@ func _preset_keeps(preset: String, meta: MinigameMeta) -> bool:
 
 func _build_tile(meta: MinigameMeta) -> Button:
 	var tile := Button.new()
-	tile.custom_minimum_size = Vector2(434, 118)
+	tile.custom_minimum_size = Vector2(428, 118)
 	for state: String in ["normal", "hover", "focus", "pressed"]:
 		tile.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	tile.mouse_entered.connect(tile.grab_focus)

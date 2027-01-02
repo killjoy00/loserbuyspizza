@@ -39,16 +39,24 @@ var _bot_hands: Dictionary = {} # "seat:input" -> what a slower bot is doing or 
 var _bot_rng := RandomNumberGenerator.new()
 var _bot_pressing: Dictionary = {} # "seat:input" -> true while a bot keeps the button down
 var _stick_counted_at: Dictionary = {} # seat_index -> _clock, so a stick read twice in a tick counts once
+var _tick_delta: float = 1.0 / 60.0
 
 
 func setup_round(game_meta: MinigameMeta, seats: Array[Dictionary], p_seed: int = 0) -> void:
 	meta = game_meta
 	rng_seed = p_seed if p_seed != 0 else randi()
 	rng.seed = rng_seed
+	fx_rng.seed = rng_seed + 2
 	set(&"round_seed", rng_seed) # no-op unless the game keeps its own seed, as Last Float does
-	format = meta.format_for(seats.size())
-	scoring_mode = meta.scoring_for(seats.size())
+	format = meta.format_for(seats.size()) if meta else "Free-for-all"
+	scoring_mode = meta.scoring_for(seats.size()) if meta else "Individual"
 	_overtime = 0.0
+	_clock = 0.0
+	_repeat_tick = false
+	_slides.clear()
+	_bot_hands.clear()
+	_bot_pressing.clear()
+	_stick_counted_at.clear()
 	active_seats.assign(seats.duplicate(true))
 	time_remaining = float(meta.duration_sec) if meta else 60.0
 	scores.clear()
@@ -95,6 +103,7 @@ func _ticks_per_frame() -> int:
 func _tick(delta: float) -> void:
 	if not is_running or _finished:
 		return
+	_tick_delta = delta
 	_clock += delta
 	_count_human_presses()
 	for brain in _bot_brains.values():
@@ -143,16 +152,23 @@ func remove_seat(seat_index: int) -> void:
 		return
 	_on_seat_leaving(seat_index)
 	active_seats.assign(active_seats.filter(func(s: Dictionary) -> bool: return int(s["seat_index"]) != seat_index))
-	for per_seat: Dictionary in [scores, seat_teams, stats, _bot_brains]:
+	for per_seat: Dictionary in [scores, seat_teams, stats, _bot_brains, _stick_counted_at]:
 		per_seat.erase(seat_index)
+	var prefix: String = "%d:" % seat_index
+	for cache: Dictionary in [_slides, _bot_hands, _bot_pressing]:
+		for k in cache.keys():
+			if str(k).begins_with(prefix):
+				cache.erase(k)
 	var order: Variant = get(&"_seat_order")
 	if order is Array:
 		order.erase(seat_index)
 	for holder: StringName in [&"_players", &"_rigs"]:
 		var by_seat: Variant = get(holder)
 		if by_seat is Dictionary and by_seat.has(seat_index):
-			var rig: Variant = by_seat[seat_index]["rig"] if holder == &"_players" else by_seat[seat_index]
-			(rig as Node).queue_free()
+			var entry: Variant = by_seat[seat_index]
+			var rig: Variant = entry.get("rig") if (holder == &"_players" and entry is Dictionary) else entry
+			if rig is Node and is_instance_valid(rig):
+				(rig as Node).queue_free()
 			by_seat.erase(seat_index)
 	queue_redraw() # nothing ticks during the instructions, so their name tag would stay on screen
 	for child in get_children():
@@ -177,12 +193,16 @@ func _sides_left() -> int:
 
 
 func set_seat_score(seat_index: int, value: int) -> void:
+	if not scores.has(seat_index):
+		return
 	scores[seat_index] = value
 	score_changed.emit(seat_index, value)
 
 
 func add_seat_score(seat_index: int, delta_points: int) -> void:
-	set_seat_score(seat_index, int(scores.get(seat_index, 0)) + delta_points)
+	if not scores.has(seat_index):
+		return
+	set_seat_score(seat_index, int(scores[seat_index]) + delta_points)
 
 
 func finish_with_current_scores(coop_ok: bool = true) -> void:
@@ -193,12 +213,31 @@ func finish_with_current_scores(coop_ok: bool = true) -> void:
 	round_finished.emit(RoundResult.from_raw_scores(meta, scores, seat_teams, coop_ok, scoring_mode))
 
 
+static func _sort_key_less(a: Array, b: Array) -> bool:
+	var n: int = mini(a.size(), b.size())
+	for i in range(n):
+		var fa: float = float(a[i])
+		var fb: float = float(b[i])
+		if not is_equal_approx(fa, fb):
+			return fa < fb
+	return a.size() < b.size()
+
+
 ## For survival, races, and secondary tiebreaks, where the SeatPlate number alone is not the ranking.
 ## keys: seat_index -> Array of floats, compared left to right, higher is better. Equal arrays tie.
 func finish_with_sort_keys(keys: Dictionary) -> void:
 	var ranks: Dictionary = {}
-	for a in keys:
-		ranks[a] = float(keys.keys().filter(func(b) -> bool: return keys[b] < keys[a]).size())
+	var key_seats: Array = keys.keys()
+	for a in key_seats:
+		var better_than: int = 0
+		for b in key_seats:
+			if _sort_key_less(keys[b], keys[a]):
+				better_than += 1
+		var rank_val: float = float(better_than)
+		if scoring_mode in ["Pairs", "Fixed Teams"] and seat_teams.has(a):
+			var members: int = maxi(1, seat_teams.values().count(seat_teams[a]))
+			rank_val /= float(members)
+		ranks[a] = rank_val
 	finish_with_result(RoundResult.from_raw_scores(meta, ranks, seat_teams, true, scoring_mode))
 
 
@@ -208,7 +247,8 @@ func finish_with_team_totals(totals: Dictionary) -> void:
 	var shares: Dictionary = {}
 	for seat_index: int in seat_teams:
 		var team: int = seat_teams[seat_index]
-		shares[seat_index] = float(totals[team]) / seat_teams.values().count(team)
+		var members: int = maxi(1, seat_teams.values().count(team))
+		shares[seat_index] = float(totals.get(team, 0.0)) / float(members)
 	finish_with_result(RoundResult.from_raw_scores(meta, shares, seat_teams, true, scoring_mode))
 
 
@@ -259,9 +299,10 @@ func is_seat_connected(seat_index: int) -> bool:
 ## Every bot decision goes through here once a tick, so BOTS: EASY / NORMAL / HARD works in every game.
 ## wanted: what a perfect bot would do now: a Vector2, float or bool, or a Dictionary of them.
 ## A bool counts as a button press unless its key is in `held`.
-func bot_play(seat_index: int, wanted: Variant, held: Array = []) -> Variant:
+func bot_play(seat_index: int, wanted: Variant, held: Array = [], channel: String = "") -> Variant:
 	if not wanted is Dictionary:
-		return _bot_input(seat_index, str(typeof(wanted)), wanted, false)
+		var k: String = channel if not channel.is_empty() else str(typeof(wanted))
+		return _bot_input(seat_index, k, wanted, false)
 	var out: Dictionary = {}
 	for key: String in wanted:
 		out[key] = _bot_input(seat_index, key, wanted[key], held.has(key))
@@ -274,28 +315,27 @@ func _bot_input(seat_index: int, key: String, wanted: Variant, is_held: bool) ->
 	var out: Variant = wanted
 	if BOT_REACTION.has(bot_level):
 		var hand: Dictionary = _bot_hands.get_or_add(id, {"at": -1.0, "value": wanted})
-		var wait: float = float(BOT_REACTION[bot_level]) * _bot_rng.randf_range(0.7, 1.3)
 		if not is_press: # keeps doing the last thing until it notices the change
 			if _clock >= float(hand["at"]):
-				hand["at"] = _clock + wait
+				hand["at"] = _clock + float(BOT_REACTION[bot_level]) * _bot_rng.randf_range(0.7, 1.3)
 				hand["value"] = wanted
 			out = hand["value"] if hand["value"] is bool else hand["value"] * float(BOT_PACE[bot_level])
 		elif float(hand["at"]) < 0.0: # sees the moment, then presses late
 			if wanted:
-				hand["at"] = _clock + wait
+				hand["at"] = _clock + float(BOT_REACTION[bot_level]) * _bot_rng.randf_range(0.7, 1.3)
 			out = false
 		else:
 			out = _clock >= float(hand["at"]) and _bot_rng.randf() >= float(BOT_FUMBLE[bot_level])
 			if _clock >= float(hand["at"]):
 				hand["at"] = -1.0
 	if is_press:
-		if out and not _bot_pressing.get(id, false):
+		if out and not _bot_pressing.get(id, false) and stats.has(seat_index):
 			stats[seat_index]["presses"] += 1
 		_bot_pressing[id] = out
 		return out
 	if out is bool:
 		return out
-	if key in ["move", "mx", str(TYPE_VECTOR2), str(TYPE_FLOAT)]:
+	if out is Vector2 or out is float:
 		_count_stick(seat_index, (out as Vector2).length() if out is Vector2 else absf(out))
 	return _slip(seat_index, key, out)
 
@@ -327,12 +367,11 @@ func _count_human_presses() -> void:
 
 ## Time counts only while the game reads this stick: a player who is knocked out is not standing still.
 func _count_stick(seat_index: int, push: float) -> void:
-	if HouseRules.is_reading_game(meta) or _stick_counted_at.get(seat_index, -1.0) == _clock:
+	if not stats.has(seat_index) or HouseRules.is_reading_game(meta) or _stick_counted_at.get(seat_index, -1.0) == _clock:
 		return
 	_stick_counted_at[seat_index] = _clock
-	var sec: float = get_physics_process_delta_time()
-	stats[seat_index]["time"] += sec
-	stats[seat_index]["moving"] += sec * float(push > 0.3)
+	stats[seat_index]["time"] += _tick_delta
+	stats[seat_index]["moving"] += _tick_delta * float(push > 0.3)
 
 
 func spawn_character_rig(seat: Dictionary, world_pos: Vector2) -> CharacterRig:

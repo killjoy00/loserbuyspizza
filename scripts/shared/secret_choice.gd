@@ -51,14 +51,16 @@ func read_cardinal_edge(seat_index: int, move_vec: Vector2, lock_threshold: floa
 
 	var ax: float = absf(move_vec.x)
 	var ay: float = absf(move_vec.y)
+	var prev_dir: int = int(_last_cardinal.get(seat_index, DIR_NONE))
 	var cur_dir: int = DIR_NONE
 	if ax >= lock_threshold or ay >= lock_threshold:
 		if ax >= ay:
 			cur_dir = DIR_RIGHT if move_vec.x > 0.0 else DIR_LEFT
 		else:
 			cur_dir = DIR_DOWN if move_vec.y > 0.0 else DIR_UP
+	elif prev_dir != DIR_NONE and move_vec.length() >= neutral_threshold:
+		cur_dir = prev_dir
 
-	var prev_dir: int = int(_last_cardinal.get(seat_index, DIR_NONE))
 	_last_cardinal[seat_index] = cur_dir
 	if cur_dir != DIR_NONE and cur_dir != prev_dir:
 		return cur_dir

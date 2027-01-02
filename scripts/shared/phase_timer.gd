@@ -85,6 +85,7 @@ func step(delta: float) -> Array[Dictionary]:
 				})
 			else:
 				is_finished = true
+				phase_name = ""
 				phase_elapsed = phase_duration
 				events.append({
 					"type": "finished",

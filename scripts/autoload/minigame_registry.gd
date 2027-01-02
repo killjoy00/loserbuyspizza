@@ -84,7 +84,7 @@ func filter_games(
 			continue
 		if not genre.is_empty() and m.genre != genre:
 			continue
-		if not fmt.is_empty() and m.format != fmt:
+		if not fmt.is_empty() and (m.format_for(player_count) if player_count > 0 else m.format) != fmt:
 			continue
 		if not tier.is_empty() and m.tier != tier:
 			continue
@@ -117,7 +117,7 @@ func draw_games(
 
 	if fast_tiebreaker_only: # most important first, in case the group switched off every game that passes all three
 		pool = _narrow(pool, func(m: MinigameMeta) -> bool: return not TIE_PRONE_GENRES.has(m.genre))
-		pool = _narrow(pool, func(m: MinigameMeta) -> bool: return m.format in ["Free-for-all", "Duel"])
+		pool = _narrow(pool, func(m: MinigameMeta) -> bool: return m.format_for(player_count) in ["Free-for-all", "Duel"])
 		pool = _narrow(pool, func(m: MinigameMeta) -> bool: return m.duration_sec <= 45)
 
 	var drawn: Array[MinigameMeta] = []

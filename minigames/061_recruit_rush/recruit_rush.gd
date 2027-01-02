@@ -343,6 +343,16 @@ func _step_gates_and_barrels(delta: float) -> void:
 					_fx.callout(bpos - Vector2(0.0, 20.0), "-3!", Palette.RED, 0.8)
 					consumed = true
 					break
+		elif str(b["kind"]) == "WEAPON" and float(b["hp"]) > 0.0:
+			for seat_idx in _seat_order:
+				var p: Dictionary = _players[seat_idx]
+				if bpos.distance_to(p["pos"]) <= BARREL_RADIUS + PLAYER_RADIUS:
+					p["weapon_tier"] = mini(3, int(p["weapon_tier"]) + 1)
+					(p["rig"] as CharacterRig).trigger_squash(Vector2(0.84, 1.24))
+					_fx.ring(bpos, 52.0, Palette.MUSTARD)
+					_fx.callout(bpos, "P%d 2X RATE!" % (seat_idx + 1), Palette.MUSTARD, 1.0)
+					consumed = true
+					break
 		if not consumed and bpos.y < _road_rect.end.y + 40.0 and float(b["hp"]) > 0.0:
 			kept_barrels.append(b)
 	_barrels = kept_barrels
@@ -413,10 +423,10 @@ func _step_bullets(delta: float) -> void:
 
 func _top_damager(dmap: Dictionary, fallback: int) -> int:
 	var best_seat: int = fallback
-	var best_dmg: float = -1.0
+	var best_dmg: float = float(dmap.get(fallback, -1.0)) if fallback >= 0 else -1.0
 	for s in dmap.keys():
 		var v: float = float(dmap[s])
-		if v > best_dmg:
+		if v > best_dmg + 0.0001:
 			best_dmg = v
 			best_seat = int(s)
 	return best_seat

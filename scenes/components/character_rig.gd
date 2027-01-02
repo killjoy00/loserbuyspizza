@@ -22,11 +22,13 @@ const MIN_TAG_SCALE: float = 0.91 # a small character keeps a tag that can be re
 @export var show_seat_tag: bool = true
 @export var visual_scale: float = 1.0
 @export var pose: String = "idle" # idle | win | loss
+@export var bob_phase: float = -1.0 # < 0 uses seat_index; override for NPC crowds so phases match
 
 var holds_slice: bool = false # finale winners eat
 
 var _data: CharacterData
 var _time: float = 0.0
+var _pose_time: float = 0.0
 var _squash: Vector2 = Vector2.ONE
 
 
@@ -45,7 +47,9 @@ func configure(p_character_id: String, p_seat_index: int = -1, p_show_tag: bool 
 
 
 func set_pose(p_pose: String) -> void:
-	pose = p_pose
+	if pose != p_pose:
+		pose = p_pose
+		_pose_time = 0.0
 	queue_redraw()
 
 
@@ -65,6 +69,7 @@ func get_tag_top() -> float:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_pose_time += delta
 	_squash = _squash.lerp(Vector2.ONE, clampf(12.0 * delta, 0.0, 1.0))
 	queue_redraw()
 
@@ -73,17 +78,69 @@ func _draw() -> void:
 	if _data == null:
 		_data = Palette.get_character(character_id)
 
-	var bob: float = sin(_time * 4.5 + float(maxi(0, seat_index))) * 2.5
+	var calm: bool = SessionManager.reduced_motion
+	var phase: float = bob_phase if bob_phase >= 0.0 else float(maxi(0, seat_index))
+	var t: float = _time + phase
+	var cid: String = _data.id
+
+	var bob: float = sin(t * 4.5) * 2.5
+	var tilt: float = 0.0
 	if pose == "win":
-		bob = -absf(sin(_time * 7.0)) * 10.0
+		bob = -absf(sin(_pose_time * 7.0 + phase)) * 10.0
+		match cid:
+			"chill":
+				bob = sin(_pose_time * 3.0) * 2.0
+				tilt = -0.06
+			"ace":
+				if not calm:
+					var cycle: float = fmod(_pose_time, 1.6)
+					if cycle < 0.45:
+						var f: float = cycle / 0.45
+						bob = -sin(f * PI) * 28.0
+						tilt = f * TAU
+			"diva":
+				bob = 0.0
+				tilt = 0.24 * sin(minf(_pose_time * 1.4, PI * 0.5))
+			"loop":
+				bob = -absf(sin(_pose_time * 9.0)) * 13.0
+				tilt = sin(_pose_time * 4.5) * 0.12
+			"doze":
+				bob = sin(_pose_time * 2.0) * 1.5
+			"coach":
+				bob = -absf(sin(_pose_time * 8.0)) * 8.0
 	elif pose == "loss":
-		bob = sin(_time * 18.0) * 1.5
+		bob = sin(_time * (3.0 if calm else 12.0) + phase) * (0.8 if calm else 1.5)
+		match cid:
+			"diva":
+				tilt = 0.24 * sin(minf(_pose_time * 3.2, PI * 0.5))
+			"ace":
+				tilt = lerpf(0.28, 0.06, clampf(_pose_time * 1.5, 0.0, 1.0))
+			"loop":
+				bob = -absf(sin(_pose_time * 7.5)) * 7.0
+				tilt = sin(_pose_time * 4.0) * 0.10
+			"doze":
+				bob = sin(_pose_time * 1.8) * 2.0
+				tilt = 0.08
+	else:
+		match cid:
+			"chill":
+				tilt = -0.07
+			"ace":
+				tilt = sin(t * 2.8) * 0.08 + 0.06
+			"loop":
+				tilt = sin(t * 4.5) * 0.10
+			"doze":
+				bob = sin(t * 2.0) * 2.0
+				tilt = 0.06 + sin(t * 1.5) * 0.04
+	if calm:
+		bob *= 0.35
+		tilt *= 0.35
 
 	var s: float = visual_scale * NEUTRAL_HEIGHT / float(DRAWN_HEIGHT.get(_data.shape, 120.0))
 	var ground: float = FEET_Y * (visual_scale - s) # every character's feet land on the same line
 	var sx: float = _squash.x * s
 	var sy: float = _squash.y * s
-	draw_set_transform(Vector2(0.0, bob * s + ground), 0.0, Vector2(sx, sy))
+	draw_set_transform(Vector2(0.0, bob * s + ground), tilt, Vector2(sx, sy))
 
 	var body_col: Color = _data.color
 	var face_col: Color = Palette.PAPER if _data.shape == "crescent" else Palette.NAVY
@@ -93,11 +150,12 @@ func _draw() -> void:
 	draw_ellipse_approx(Vector2(0.0, 62.0), Vector2(36.0, 10.0), Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.22))
 
 	# Limbs (drawn behind torso in body color with navy contour)
-	_draw_limbs(body_col)
+	_draw_limbs(body_col, t, calm)
 
 	# Accessory behind body (e.g. Diva's short cape)
 	if _data.accessory == "short_cape":
-		var cape := PackedVector2Array([Vector2(-16, -6), Vector2(-56, 36), Vector2(-24, 46), Vector2(6, 18)])
+		var flutter: float = sin(t * 5.0) * (1.5 if calm else 4.5)
+		var cape := PackedVector2Array([Vector2(-16, -6), Vector2(-56 + flutter, 36), Vector2(-24 + flutter * 0.6, 46), Vector2(6, 18)])
 		_draw_outlined_poly(cape, Palette.RED)
 
 	# Core geometric body: thin cream outer keyline -> navy contour -> flat body fill
@@ -112,7 +170,7 @@ func _draw() -> void:
 	_draw_face(face_col)
 
 	# Front accessory
-	_draw_accessory(_data.accessory)
+	_draw_accessory(_data.accessory, t, calm)
 	if holds_slice:
 		_draw_held_slice(Vector2(50.0, -8.0))
 
@@ -123,17 +181,106 @@ func _draw() -> void:
 		_draw_seat_tag(body_col, _data.get_contrast_color())
 
 
-func _draw_limbs(body_col: Color) -> void:
-	var stride: float = sin(_time * 6.0) * 4.0 if pose != "loss" else 0.0
+func _arm_roots_for_shape() -> Array[Vector2]:
+	match _data.shape:
+		"cylinder":
+			return [Vector2(-24, 4), Vector2(24, 4)]
+		"pyramid":
+			return [Vector2(-28, 12), Vector2(28, 12)]
+		"diamond":
+			return [Vector2(-28, 2), Vector2(28, 2)]
+		"crescent":
+			return [Vector2(-40, 4), Vector2(-4, 4)]
+		_:
+			return [Vector2(-38, 4), Vector2(38, 4)]
+
+
+func _draw_limbs(body_col: Color, t: float, calm: bool) -> void:
+	var stride: float = sin(t * 6.0) * 4.0 if pose != "loss" else 0.0
+	if _data.id == "gus" and pose == "idle" and not calm:
+		stride = sin(t * 16.0) * 2.5
+	elif _data.id == "loop":
+		stride = sin(t * 7.5) * 5.0
+	if calm:
+		stride *= 0.4
 	# Legs
-	_draw_limb_line(Vector2(-18, 34), Vector2(-24, 58 + stride), body_col)
-	_draw_limb_line(Vector2(18, 34), Vector2(24, 58 - stride), body_col)
-	# Arms
+	var leg_x: float = 14.0 if _data.shape == "cylinder" else 18.0
+	if _data.shape == "crescent":
+		_draw_limb_line(Vector2(-26, 34), Vector2(-30, 58 + stride), body_col)
+		_draw_limb_line(Vector2(-4, 34), Vector2(4, 58 - stride), body_col)
+	else:
+		_draw_limb_line(Vector2(-leg_x, 34), Vector2(-leg_x - 6.0, 58 + stride), body_col)
+		_draw_limb_line(Vector2(leg_x, 34), Vector2(leg_x + 6.0, 58 - stride), body_col)
+
+	# Arms (attached cleanly to body contour, animated per character and pose)
+	var roots := _arm_roots_for_shape()
+	var left_root: Vector2 = roots[0]
+	var right_root: Vector2 = roots[1]
 	var arm_y: float = -8.0 if pose == "win" else 6.0
 	if pose == "loss":
 		arm_y = 18.0
-	_draw_limb_line(Vector2(-38, 4), Vector2(-54, arm_y), body_col)
-	_draw_limb_line(Vector2(38, 4), Vector2(54, arm_y), body_col)
+	var left_hand := Vector2(left_root.x - 16.0, arm_y)
+	var right_hand := Vector2(right_root.x + 16.0, arm_y)
+
+	match _data.id:
+		"bolt":
+			if pose == "win" and _pose_time > 0.25:
+				right_hand = Vector2(right_root.x - 14.0, -34.0) # late salute
+			elif pose == "loss":
+				left_hand = Vector2(-14.0, -52.0) # straightening bent antenna
+		"chill":
+			if pose == "idle":
+				left_hand = Vector2(-24.0, -30.0) # hands behind head
+				right_hand = Vector2(24.0, -30.0)
+		"spike":
+			var shake: float = sin(t * (4.0 if calm else 14.0)) * 5.0
+			if pose == "idle":
+				left_hand = Vector2(left_root.x - 14.0, -4.0 + shake)
+				right_hand = Vector2(right_root.x + 14.0, -4.0 - shake)
+			elif pose == "win":
+				left_hand = Vector2(left_root.x - 12.0, -24.0 + shake)
+				right_hand = Vector2(right_root.x + 12.0, -24.0 - shake)
+		"ace":
+			if pose == "loss":
+				right_hand = Vector2(right_root.x + 18.0, -18.0 + sin(t * 7.0) * 6.0) # waves after skidding
+		"chip":
+			if pose == "idle":
+				left_hand = Vector2(left_root.x + 8.0, -2.0) # thumbs at self
+				right_hand = Vector2(right_root.x - 8.0, -2.0)
+			elif pose == "loss" and _pose_time < 0.8:
+				left_hand = Vector2(left_root.x - 14.0, -16.0) # celebrates briefly before seeing score
+				right_hand = Vector2(right_root.x + 14.0, -16.0)
+		"dex":
+			if pose == "idle" or pose == "win":
+				right_hand = Vector2(right_root.x + 12.0, -24.0) # raises one finger
+			elif pose == "loss" and _pose_time < 0.7:
+				right_hand = Vector2(right_root.x + 12.0, -20.0)
+		"gus":
+			if pose == "idle":
+				right_hand = Vector2(10.0, 24.0) # tugs crooked tie
+			elif pose == "loss":
+				var pat: float = sin(t * (4.0 if calm else 12.0)) * 6.0
+				left_hand = Vector2(left_root.x + 4.0, 24.0 + pat) # reaches for nonexistent pockets
+				right_hand = Vector2(right_root.x - 4.0, 24.0 - pat)
+		"coach":
+			if pose == "idle":
+				left_hand = Vector2(left_root.x - 16.0, -12.0) # both thumbs up
+				right_hand = Vector2(right_root.x + 16.0, -12.0)
+			elif pose == "win" or pose == "loss":
+				var clap: float = absf(sin(t * 7.0))
+				left_hand = Vector2(lerpf(-20.0, -52.0, clap), -10.0)
+				right_hand = Vector2(lerpf(20.0, 52.0, clap), -10.0)
+		"vex":
+			if pose == "idle":
+				left_hand = Vector2(-20.0, 22.0) # steepled hands
+				right_hand = Vector2(-8.0, 22.0)
+			elif pose == "win":
+				right_hand = Vector2(-4.0, -48.0) # tips tiny top hat
+			elif pose == "loss":
+				left_hand = Vector2(-28.0, -42.0) # pulls brim down
+
+	_draw_limb_line(left_root, left_hand, body_col)
+	_draw_limb_line(right_root, right_hand, body_col)
 
 
 func _draw_held_slice(hand: Vector2) -> void:
@@ -183,6 +330,8 @@ func _draw_face(face_col: Color) -> void:
 		draw_arc(Vector2(0, 26), 8.0, 0.15, PI - 0.15, 12, face_col, 3.0)
 		return
 
+	var face_x: float = -22.0 if _data.shape == "crescent" else 0.0
+	var eye_dx: float = 8.0 if _data.shape == "crescent" else 12.0
 	var eye_y: float = -10.0
 	if _data.shape == "pyramid":
 		eye_y = 2.0
@@ -190,32 +339,55 @@ func _draw_face(face_col: Color) -> void:
 		eye_y = 0.0
 	elif _data.shape == "cylinder":
 		eye_y = -6.0
+	elif _data.shape == "crescent":
+		eye_y = -8.0
 
-	draw_circle(Vector2(-12, eye_y), 4.0, face_col)
-	draw_circle(Vector2(12, eye_y), 4.0, face_col)
+	if _data.id == "doze":
+		# Half-asleep: closed lines on idle/loss, one satisfied open eye on win
+		if pose == "win":
+			draw_circle(Vector2(face_x - eye_dx, eye_y), 4.0, face_col)
+			draw_line(Vector2(face_x + eye_dx - 5.0, eye_y), Vector2(face_x + eye_dx + 5.0, eye_y), face_col, 3.2)
+		else:
+			draw_line(Vector2(face_x - eye_dx - 5.0, eye_y), Vector2(face_x - eye_dx + 5.0, eye_y), face_col, 3.2)
+			draw_line(Vector2(face_x + eye_dx - 5.0, eye_y), Vector2(face_x + eye_dx + 5.0, eye_y), face_col, 3.2)
+		draw_arc(Vector2(face_x, eye_y + 10.0), 7.0, 0.25, PI - 0.25, 10, face_col, 3.0)
+		return
 
-	if pose == "loss" or _data.id == "gus":
+	draw_circle(Vector2(face_x - eye_dx, eye_y), 4.0, face_col)
+	draw_circle(Vector2(face_x + eye_dx, eye_y), 4.0, face_col)
+
+	var mouth_r: float = 8.0 if _data.shape == "crescent" else 10.0
+	if _data.id == "spike":
+		# Angry brows + shouting mouth even on win
+		draw_line(Vector2(face_x - 18, eye_y - 10), Vector2(face_x - 6, eye_y - 5), face_col, 3.5)
+		draw_line(Vector2(face_x + 18, eye_y - 10), Vector2(face_x + 6, eye_y - 5), face_col, 3.5)
+		draw_arc(Vector2(face_x, eye_y + 20), 9.0, PI + 0.2, TAU - 0.2, 12, face_col, 3.5)
+	elif pose == "loss" or (_data.id == "gus" and pose != "win"):
 		# Panicked / open frown mouth
-		draw_arc(Vector2(0, eye_y + 22), 11.0, PI + 0.2, TAU - 0.2, 14, face_col, 3.5)
-	elif _data.id == "spike":
-		# Angry brows + shouting mouth
-		draw_line(Vector2(-18, eye_y - 10), Vector2(-6, eye_y - 5), face_col, 3.5)
-		draw_line(Vector2(18, eye_y - 10), Vector2(6, eye_y - 5), face_col, 3.5)
-		draw_arc(Vector2(0, eye_y + 20), 9.0, PI + 0.2, TAU - 0.2, 12, face_col, 3.5)
+		draw_arc(Vector2(face_x, eye_y + 20), mouth_r, PI + 0.2, TAU - 0.2, 14, face_col, 3.5)
 	else:
-		draw_arc(Vector2(0, eye_y + 10), 10.0, 0.2, PI - 0.2, 14, face_col, 3.5)
+		draw_arc(Vector2(face_x, eye_y + 9), mouth_r, 0.2, PI - 0.2, 14, face_col, 3.5)
 
 
-func _draw_accessory(acc: String) -> void:
+func _draw_accessory(acc: String, t: float, calm: bool) -> void:
 	match acc:
 		"red_antenna":
-			draw_line(Vector2(0, -44), Vector2(0, -64), Palette.NAVY, 4.5)
-			draw_circle(Vector2(0, -66), 8.0, Palette.NAVY)
-			draw_circle(Vector2(0, -66), 5.0, Palette.RED)
+			var tip_x: float = sin(t * 5.0) * (1.5 if calm else 4.0)
+			var tip_y: float = -66.0
+			if pose == "loss":
+				tip_x = -14.0 # bent antenna
+				tip_y = -58.0
+			draw_line(Vector2(0, -44), Vector2(tip_x, tip_y + 2.0), Palette.NAVY, 4.5)
+			draw_circle(Vector2(tip_x, tip_y), 8.0, Palette.NAVY)
+			draw_circle(Vector2(tip_x, tip_y), 5.0, Palette.RED)
 		"black_sunglasses":
-			draw_rect(Rect2(-26, -19, 22, 13), Palette.NAVY, true)
-			draw_rect(Rect2(4, -19, 22, 13), Palette.NAVY, true)
-			draw_line(Vector2(-4, -14), Vector2(4, -14), Palette.NAVY, 4.0)
+			var drop: float = 0.0
+			if pose == "loss":
+				var peek: float = sin(minf(_pose_time * 2.2, PI))
+				drop = peek * 8.0 # peeks over lenses then slides them back up
+			draw_rect(Rect2(-26, -19 + drop, 22, 13), Palette.NAVY, true)
+			draw_rect(Rect2(4, -19 + drop, 22, 13), Palette.NAVY, true)
+			draw_line(Vector2(-4, -14 + drop), Vector2(4, -14 + drop), Palette.NAVY, 4.0)
 		"white_headband":
 			draw_rect(Rect2(-25, -18, 50, 10), Palette.PAPER, true)
 			draw_rect(Rect2(-25, -18, 50, 10), Palette.NAVY, false, 3.5)
@@ -234,26 +406,33 @@ func _draw_accessory(acc: String) -> void:
 			draw_arc(Vector2(12, 0), 11.0, 0.0, TAU, 20, Palette.NAVY, 3.5)
 			draw_line(Vector2(-1, 0), Vector2(1, 0), Palette.NAVY, 3.0)
 		"crooked_necktie":
-			var tie := PackedVector2Array([Vector2(-4, 18), Vector2(5, 18), Vector2(11, 46), Vector2(2, 52), Vector2(-5, 44)])
+			var sway: float = sin(t * 7.0) * (1.0 if calm else 3.0)
+			var tie := PackedVector2Array([Vector2(-4, 18), Vector2(5, 18), Vector2(11 + sway, 46), Vector2(2 + sway, 52), Vector2(-5 + sway, 44)])
 			_draw_outlined_poly(tie, Palette.NAVY)
 		"headphones":
 			draw_arc(Vector2(0, -10), 46.0, PI + 0.2, TAU - 0.2, 24, Palette.NAVY, 6.0)
 			draw_rect(Rect2(-52, -22, 12, 24), Palette.NAVY, true)
 			draw_rect(Rect2(40, -22, 12, 24), Palette.NAVY, true)
 		"floppy_nightcap":
-			var hat := PackedVector2Array([Vector2(-26, -48), Vector2(26, -48), Vector2(46, -24), Vector2(28, -24), Vector2(18, -36)])
+			var bob_pom: float = sin(t * 2.0) * (1.0 if calm else 4.0)
+			var hat := PackedVector2Array([Vector2(-26, -48), Vector2(26, -48), Vector2(46, -24 + bob_pom), Vector2(28, -24 + bob_pom * 0.5), Vector2(18, -36)])
 			_draw_outlined_poly(hat, Color("#F2C4C4"))
-			draw_circle(Vector2(48, -20), 7.5, Palette.NAVY)
-			draw_circle(Vector2(48, -20), 4.5, Palette.PAPER)
+			draw_circle(Vector2(48, -20 + bob_pom), 7.5, Palette.NAVY)
+			draw_circle(Vector2(48, -20 + bob_pom), 4.5, Palette.PAPER)
 		"whistle":
 			draw_line(Vector2(-14, 10), Vector2(0, 28), Palette.NAVY, 3.0)
 			draw_line(Vector2(14, 10), Vector2(0, 28), Palette.NAVY, 3.0)
 			draw_rect(Rect2(-7, 25, 14, 10), Palette.PAPER, true)
 			draw_rect(Rect2(-7, 25, 14, 10), Palette.NAVY, false, 3.0)
 		"tiny_top_hat":
-			draw_rect(Rect2(-24, -52, 34, 7), Palette.NAVY, true)
-			draw_rect(Rect2(-18, -72, 22, 22), Palette.NAVY, true)
-			draw_rect(Rect2(-18, -72, 22, 22), Palette.PAPER, false, 2.0)
+			var hat_off := Vector2(-10.0, 0.0)
+			if pose == "win":
+				hat_off += Vector2(6.0, -9.0) # tips hat cleanly
+			elif pose == "loss":
+				hat_off += Vector2(0.0, 14.0) # pulls brim down over eyes
+			draw_rect(Rect2(-24 + hat_off.x, -52 + hat_off.y, 34, 7), Palette.NAVY, true)
+			draw_rect(Rect2(-18 + hat_off.x, -72 + hat_off.y, 22, 22), Palette.NAVY, true)
+			draw_rect(Rect2(-18 + hat_off.x, -72 + hat_off.y, 22, 22), Palette.PAPER, false, 2.0)
 
 
 func _draw_seat_tag(bg_col: Color, txt_col: Color) -> void:

@@ -13,7 +13,8 @@ var coop_succeeded: bool = true
 
 
 static func ordinal(place: int) -> String:
-	return ["1ST", "2ND", "3RD"][place - 1] if place <= 3 else "%dTH" % place
+	var p: int = maxi(1, place)
+	return ["1ST", "2ND", "3RD"][p - 1] if p <= 3 else "%dTH" % p
 
 
 static func from_raw_scores(
@@ -38,6 +39,15 @@ static func from_raw_scores(
 	return res
 
 
+static func _has_all_teams(seats: Array, teams: Dictionary) -> bool:
+	if teams.size() < seats.size():
+		return false
+	for s in seats:
+		if not teams.has(s):
+			return false
+	return true
+
+
 static func _compute_match_points(
 	mode: String,
 	scores: Dictionary,
@@ -53,6 +63,9 @@ static func _compute_match_points(
 
 	match mode:
 		"Duel":
+			if n == 1:
+				out[int(seats[0])] = 3
+				return out
 			if n == 2:
 				var a: int = int(seats[0])
 				var b: int = int(seats[1])
@@ -71,7 +84,7 @@ static func _compute_match_points(
 			return _rank_individual(seats, scores)
 
 		"Fixed Teams":
-			if teams.size() == n:
+			if _has_all_teams(seats, teams):
 				var team_totals: Dictionary = {}
 				for s in seats:
 					var tid: int = int(teams[s])
@@ -83,7 +96,7 @@ static func _compute_match_points(
 				for tid in team_totals.keys():
 					if is_equal_approx(float(team_totals[tid]), best_total):
 						winners.append(tid)
-				var is_tie: bool = winners.size() == team_totals.size()
+				var is_tie: bool = team_totals.size() > 1 and winners.size() == team_totals.size()
 				for s in seats:
 					var tid: int = int(teams[s])
 					if is_tie:
@@ -96,7 +109,7 @@ static func _compute_match_points(
 			return _rank_individual(seats, scores)
 
 		"Pairs":
-			if teams.size() == n:
+			if _has_all_teams(seats, teams):
 				var pair_totals: Dictionary = {}
 				for s in seats:
 					var pid: int = int(teams[s])
@@ -110,25 +123,45 @@ static func _compute_match_points(
 			return _rank_individual(seats, scores)
 
 		"Fixed 1vRest":
-			if teams.size() == n:
-				var solo_seat: int = -1
+			if _has_all_teams(seats, teams):
+				var solo_seats: Array = []
 				var hunter_seats: Array = []
 				for s in seats:
 					if int(teams[s]) == 0:
-						solo_seat = int(s)
+						solo_seats.append(int(s))
 					else:
 						hunter_seats.append(int(s))
-				if solo_seat != -1 and not hunter_seats.is_empty():
+				if not solo_seats.is_empty() and hunter_seats.is_empty():
+					for ss in solo_seats:
+						out[ss] = 4
+					return out
+				if solo_seats.is_empty() and not hunter_seats.is_empty():
+					var hunter_best_forfeit: float = -INF
+					for h in hunter_seats:
+						hunter_best_forfeit = maxf(hunter_best_forfeit, float(scores[h]))
+					for h in hunter_seats:
+						out[h] = 4 if is_equal_approx(float(scores[h]), hunter_best_forfeit) else 3
+					return out
+				if not solo_seats.is_empty() and not hunter_seats.is_empty():
 					var hunter_best: float = -INF
 					for h in hunter_seats:
 						hunter_best = maxf(hunter_best, float(scores[h]))
-					var solo_score: float = float(scores[solo_seat])
-					if solo_score > hunter_best:
-						out[solo_seat] = 4
+					var solo_best: float = -INF
+					for ss in solo_seats:
+						solo_best = maxf(solo_best, float(scores[ss]))
+					if is_equal_approx(solo_best, hunter_best):
+						for ss in solo_seats:
+							out[ss] = 2
+						for h in hunter_seats:
+							out[h] = 2
+					elif solo_best > hunter_best:
+						for ss in solo_seats:
+							out[ss] = 4
 						for h in hunter_seats:
 							out[h] = 1
 					else:
-						out[solo_seat] = 1
+						for ss in solo_seats:
+							out[ss] = 1
 						for h in hunter_seats:
 							out[h] = 4 if is_equal_approx(float(scores[h]), hunter_best) else 3
 					return out

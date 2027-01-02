@@ -10,18 +10,19 @@ const SCREEN := Rect2(-20, -20, 1960, 1120)
 
 func run(args: PackedStringArray) -> void:
 	var meta := MinigameRegistry.get_by_idx(int(args[0]))
-	for count: int in meta.player_counts:
-		for mode: String in ["mash", "pad drops", "bots" if count % 2 else "idle"]:
-			_play(meta, count, mode)
+	for i in meta.player_counts.size():
+		var count: int = meta.player_counts[i]
+		for mode: String in ["mash", "pad drops", "bots" if i % 2 else "idle"]:
+			_play(meta, count, mode, i)
 
 
-func _play(meta: MinigameMeta, count: int, mode: String) -> void:
+func _play(meta: MinigameMeta, count: int, mode: String, idx: int) -> void:
 	var what: String = "%dp, %s" % [count, mode]
 	rng.seed = hash([meta.catalog_idx, what])
 	var humans: Array = range(count).filter(func(i: int) -> bool: return mode in ["mash", "idle"] or (mode == "pad drops" and i % 2 == 0))
 	var points: Dictionary = {}
 	var shown: Dictionary = {}
-	var game := open_round(meta, range(count).map(func(i: int) -> bool: return not humans.has(i)), count, points, RULES[count % 4], BOT_LEVELS[count % 3])
+	var game := open_round(meta, range(count).map(func(i: int) -> bool: return not humans.has(i)), count, points, RULES[idx % 4], BOT_LEVELS[idx % 3])
 	game.score_changed.connect(func(seat: int, score: int) -> void: shown[seat] = score)
 	game.start_round()
 	var ticks: int = 0

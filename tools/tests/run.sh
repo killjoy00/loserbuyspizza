@@ -27,7 +27,7 @@ run_one() {
 export -f run_one
 
 list() { # slowest first, so the last few seconds are not spent waiting for one of them
-	printf '%s\n' smoke "full_match 8 3 0" "full_match 5 3 1" "full_match 2 5 1" full_match awards menus settings_file game_mix text_size
+	printf '%s\n' smoke "full_match 8 3 0" "full_match 5 3 1" "full_match 2 5 1" full_match awards menus settings_file regressions game_mix text_size
 	for dir in minigames/[0-9]*/; do
 		local idx=$((10#$(basename "$dir" | cut -d_ -f1)))
 		echo "random_play $idx"

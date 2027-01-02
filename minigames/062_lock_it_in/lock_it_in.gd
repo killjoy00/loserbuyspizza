@@ -133,7 +133,7 @@ func _on_minigame_setup() -> void:
 
 
 func _on_seat_leaving(seat_index: int) -> void:
-	for per_seat: Dictionary in [_bot_plans, _wager_armed, _revealed_wager_seats]:
+	for per_seat: Dictionary in [_seat_info, _wager_available, _wager_armed, _had_any_input, _revealed_wager_seats, _bot_plans]:
 		per_seat.erase(seat_index)
 
 func _on_minigame_start() -> void:
@@ -367,7 +367,7 @@ func _enter_answer_reveal() -> void:
 
 		var slot_rect: Rect2 = strip_slots.get(seat_idx, Rect2(960, 820, 120, 60))
 		var col: Color = Palette.MUSTARD if pts >= WAGER_HIT_POINTS else (Palette.DARK_TEAL if pts > 0 else (Palette.RED if pts < 0 else Palette.NAVY))
-		_fx.score_card(Vector2(slot_rect.get_center().x, slot_rect.end.y + 52.0), pts, col, ANSWER_REVEAL_SEC * 0.95)
+		_fx.score_card(Vector2(slot_rect.get_center().x, slot_rect.position.y - 12.0), pts, col, ANSWER_REVEAL_SEC * 0.95)
 
 
 func _step_visual_fx(delta: float) -> void:
@@ -484,7 +484,7 @@ func _draw_question_header(rect: Rect2, q: Dictionary, font: Font) -> void:
 		phase_bg = Palette.NAVY
 		phase_fg = Palette.PAPER
 
-	var pill_rect := Rect2(Vector2(r.end.x - 258.0, r.position.y + 12.0), Vector2(240.0, 38.0))
+	var pill_rect := Rect2(Vector2(r.end.x - 304.0, r.position.y + 12.0), Vector2(286.0, 38.0))
 	draw_rect(pill_rect, phase_bg, true)
 	draw_rect(pill_rect, Palette.NAVY, false, 3.0)
 	draw_string(font, Vector2(pill_rect.position.x, pill_rect.position.y + 29.0), phase_label, HORIZONTAL_ALIGNMENT_CENTER, pill_rect.size.x, 26, phase_fg)
@@ -571,12 +571,12 @@ func _draw_answer_card(rect: Rect2, dir_idx: int, answer_text: String, is_correc
 	var text_rect_x: float = r.position.x + badge_w + 18.0
 	var text_max_w: float = r.size.x - badge_w - 36.0
 	if show_answer and is_correct:
-		text_max_w -= 130.0
+		text_max_w -= 164.0
 	draw_string(font, Vector2(text_rect_x, r.position.y + 42.0), answer_text, HORIZONTAL_ALIGNMENT_LEFT, text_max_w, ans_size, text_col)
 
 	# Correct badge on right of text row when revealed
 	if show_answer and is_correct:
-		var ok_rect := Rect2(Vector2(r.end.x - 134.0, r.position.y + 12.0), Vector2(120.0, 38.0))
+		var ok_rect := Rect2(Vector2(r.end.x - 166.0, r.position.y + 12.0), Vector2(152.0, 38.0))
 		draw_rect(ok_rect, Palette.MUSTARD, true)
 		draw_rect(ok_rect, Palette.NAVY, false, 3.0)
 		draw_string(font, Vector2(ok_rect.position.x, ok_rect.position.y + 29.0), "CORRECT!", HORIZONTAL_ALIGNMENT_CENTER, ok_rect.size.x, 26, Palette.NAVY)
@@ -692,7 +692,7 @@ func _draw_effects_layer() -> void:
 			var base_pos: Vector2 = _revealed_wager_seats[seat_idx]
 			var badge_pos := base_pos + Vector2(0.0, 17.0)
 			_fx.draw_set_transform(badge_pos, deg_to_rad(-6.0), Vector2(scale_f, scale_f))
-			var box := Rect2(Vector2(-36.0, -14.0), Vector2(72.0, 28.0))
+			var box := Rect2(Vector2(-54.0, -15.0), Vector2(108.0, 30.0))
 			_fx.draw_rect(box, Palette.MUSTARD, true)
 			_fx.draw_rect(box, Palette.NAVY, false, 2.5)
 			_fx.draw_string(font, Vector2(box.position.x, 8.0), "WAGER!", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 24, Palette.NAVY)

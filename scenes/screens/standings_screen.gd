@@ -12,9 +12,7 @@ var _btn_next: Button
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	SessionManager.seat_left.connect(func(_seat: int) -> void: # deal the table again without them
-		SceneRouter.go_to("standings" if SessionManager.can_match_continue() else "title", "peel")
-	)
+	SessionManager.seat_left.connect(_on_seat_left)
 	var ranked := SessionManager.get_ranked_seats()
 	if ranked.is_empty():
 		SessionManager.ensure_minimum_demo_players(4)
@@ -43,16 +41,20 @@ func _ready() -> void:
 	Palette.style_label(round_lbl, 56, Palette.MUSTARD)
 	banner.add_child(round_lbl)
 
+	var match_done := SessionManager.is_match_over()
 	var table := VBoxContainer.new()
 	table.position = Vector2(56, 190)
 	table.add_theme_constant_override("separation", 0)
 	add_child(table)
-	var losers: Array = SessionManager.get_tied_last_place_seats() if SessionManager.is_single_minigame_mode else []
+	var highlight_all_tied: bool = SessionManager.is_single_minigame_mode or match_done or SessionManager.tiebreaker_active
+	var losers: Array = SessionManager.get_tied_last_place_seats() if highlight_all_tied else []
+	var rows: Array[PanelContainer] = []
 	for s in ranked:
 		var better: int = ranked.filter(func(o: Dictionary) -> bool: return int(o["total_score"]) > int(s["total_score"])).size()
-		table.add_child(_build_rank_row(better + 1, s, s == loser_seat or losers.has(int(s["seat_index"]))))
+		var row := _build_rank_row(better + 1, s, s == loser_seat or losers.has(int(s["seat_index"])))
+		table.add_child(row)
+		rows.append(row)
 
-	var match_done := SessionManager.is_match_over()
 	var btn_next := Button.new()
 	_btn_next = btn_next
 	btn_next.position = Vector2(56, 948)
@@ -69,11 +71,14 @@ func _ready() -> void:
 			return
 		if match_done:
 			SceneRouter.go_to("finale", "stamp")
-		elif not SessionManager.get_loser_choices().is_empty():
-			SceneRouter.go_to("round_pick", "peel")
 		else:
-			SessionManager.prepare_next_match_round()
-			SceneRouter.go_to("gameplay", "peel")
+			var choices := SessionManager.get_loser_choices()
+			if not choices.is_empty():
+				SessionManager.pending_loser_choices = choices
+				SceneRouter.go_to("round_pick", "peel")
+			else:
+				SessionManager.prepare_next_match_round()
+				SceneRouter.go_to("gameplay", "peel")
 	)
 	add_child(btn_next)
 	btn_next.disabled = true # 1.5 s read before a masher can skip it
@@ -102,6 +107,37 @@ func _ready() -> void:
 	stamp.add_theme_stylebox_override("normal", Palette.make_flat_box(Palette.PAPER, Palette.RED, 8, 14, 24, 2))
 	stamp.rotation_degrees = -4.0
 	add_child(stamp)
+
+	add_child(PadBanner.new(Vector2(1068, 40)))
+
+	if not SessionManager.reduced_motion:
+		_animate_standings_entrance(rows, rig, stamp)
+
+
+func _animate_standings_entrance(rows: Array[PanelContainer], rig: CharacterRig, stamp: Label) -> void:
+	for i in range(rows.size()):
+		var row: PanelContainer = rows[i]
+		row.modulate.a = 0.0
+		var rt := create_tween()
+		rt.tween_interval(0.05 * float(i))
+		rt.tween_property(row, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var bill_changed: bool = SessionManager.previous_last_place_seat != -1 and SessionManager.current_last_place_seat != SessionManager.previous_last_place_seat
+	if bill_changed:
+		rig.trigger_squash(Vector2(1.24, 0.78))
+	stamp.pivot_offset = Vector2(280.0, 56.0)
+	stamp.scale = Vector2(1.38, 1.38) if bill_changed else Vector2(1.18, 1.18)
+	var st := create_tween()
+	st.tween_interval(0.18)
+	st.tween_property(stamp, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _exit_tree() -> void:
+	if SessionManager.seat_left.is_connected(_on_seat_left):
+		SessionManager.seat_left.disconnect(_on_seat_left)
+
+
+func _on_seat_left(_seat: int) -> void: # deal the table again without them
+	SceneRouter.go_to("standings" if SessionManager.can_match_continue() else "title", "peel")
 
 
 ## The match can be paused or left from here too.

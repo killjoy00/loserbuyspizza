@@ -47,6 +47,7 @@ var _row_holder: int = -1 # seat holding Right of Way
 var _row_dir: float = 1.0 # +1 moving right, -1 moving left
 var _next_gate_x: float = 960.0
 var _duel_win_hold: float = -1.0
+var _duel_winner: int = -1
 
 var _seat_order: Array[int] = []
 var _players: Dictionary = {} # seat_idx -> dict
@@ -61,6 +62,7 @@ func _on_minigame_setup() -> void:
 	_row_holder = -1
 	_row_dir = 1.0
 	_duel_win_hold = -1.0
+	_duel_winner = -1
 	_seat_order.clear()
 	_players.clear()
 	_thrown_swords.clear()
@@ -123,6 +125,7 @@ func _on_minigame_setup() -> void:
 			"kills": 0,
 			"duel_dir": 1.0 if i == 0 else -1.0,
 			"bot_guard_timer": rng.randf_range(0.5, 1.4),
+			"bot_guard_target": 0 if (i % 2 == 0) else 1,
 		}
 
 	_sync_rigs()
@@ -133,6 +136,8 @@ func _on_seat_leaving(seat_index: int) -> void:
 	_thrown_swords.assign(_thrown_swords.filter(func(sw: Dictionary) -> bool: return int(sw["owner"]) != seat_index))
 	if _row_holder == seat_index:
 		_row_holder = -1
+	if _duel_winner == seat_index:
+		_duel_winner = -1
 
 func _on_minigame_start() -> void:
 	for sidx in _seat_order:
@@ -248,7 +253,8 @@ func _compute_bot_input(p: Dictionary, delta: float) -> Dictionary:
 	p["bot_guard_timer"] = float(p["bot_guard_timer"]) - delta
 	if float(p["bot_guard_timer"]) <= 0.0:
 		p["bot_guard_timer"] = rng.randf_range(0.45, 1.25)
-		p["guard"] = 1 - int(p["guard"])
+		p["bot_guard_target"] = 1 - int(p["bot_guard_target"])
+	var desired_guard: int = int(p["bot_guard_target"])
 
 	# Nearest active rival
 	var nearest_dx: float = 99999.0
@@ -269,19 +275,21 @@ func _compute_bot_input(p: Dictionary, delta: float) -> Dictionary:
 		var gx_dir: float = _row_dir
 		var want_lunge: bool = absf(nearest_dx) < FOIL_REACH * 1.15 and signf(nearest_dx) == gx_dir and bool(p["has_sword"])
 		var want_throw: bool = absf(nearest_dx) > 170.0 and absf(nearest_dx) < 330.0 and signf(nearest_dx) == gx_dir and rng.randf() < 0.025
-		if want_lunge and int(p["guard"]) == rival_guard:
-			p["guard"] = 1 - rival_guard
-		return {"move": Vector2(gx_dir, 0.0), "lunge": want_lunge, "throw": want_throw}
+		if want_lunge and desired_guard == rival_guard:
+			desired_guard = 1 - rival_guard
+		var gy: float = -1.0 if desired_guard == 0 else 1.0
+		return {"move": Vector2(gx_dir, gy), "lunge": want_lunge, "throw": want_throw}
 
 	# Otherwise close in on Right-of-Way holder (or nearest rival)
 	var target_x: float = float((_players[_row_holder]["pos"] as Vector2).x) if (_row_holder >= 0 and int(_players[_row_holder]["state"]) != FencerState.RESPAWNING) else pos.x + nearest_dx
 	var dx_t: float = target_x - pos.x
 	var dir_x: float = signf(dx_t) if absf(dx_t) > 12.0 else float(p["facing"])
 	var lunge_now: bool = absf(nearest_dx) < FOIL_REACH * 1.18 and bool(p["has_sword"])
-	if lunge_now and int(p["guard"]) == rival_guard and rng.randf() < 0.65:
-		p["guard"] = 1 - rival_guard
+	if lunge_now and desired_guard == rival_guard and rng.randf() < 0.65:
+		desired_guard = 1 - rival_guard
 	var throw_now: bool = absf(nearest_dx) > 190.0 and absf(nearest_dx) < 380.0 and rng.randf() < 0.018 and bool(p["has_sword"])
-	return {"move": Vector2(dir_x, 0.0), "lunge": lunge_now, "throw": throw_now}
+	var guard_y: float = -1.0 if desired_guard == 0 else 1.0
+	return {"move": Vector2(dir_x, guard_y), "lunge": lunge_now, "throw": throw_now}
 
 
 func _resolve_blade_clashes() -> void:
@@ -302,16 +310,17 @@ func _resolve_blade_clashes() -> void:
 			if dist > FOIL_REACH:
 				continue
 
-			var a_lunging: bool = int(a["state"]) == FencerState.LUNGING and signf(dx) == float(a["facing"])
-			var b_lunging: bool = int(b["state"]) == FencerState.LUNGING and signf(-dx) == float(b["facing"])
+			var dir_ab: float = 1.0 if dx >= 0.0 else -1.0
+			var a_lunging: bool = int(a["state"]) == FencerState.LUNGING and (dist < 4.0 or dir_ab == float(a["facing"]))
+			var b_lunging: bool = int(b["state"]) == FencerState.LUNGING and (dist < 4.0 or -dir_ab == float(b["facing"]))
 			if not a_lunging and not b_lunging:
 				continue
 
 			if a_lunging and b_lunging and int(a["guard"]) == int(b["guard"]):
 				# Crisp parry spark + mutual bounce!
 				var push: float = 52.0
-				a["pos"] = Vector2(clampf(a_pos.x - signf(dx) * push, _bridge_rect.position.x + PLAYER_HALF_W, _bridge_rect.end.x - PLAYER_HALF_W), a_pos.y)
-				b["pos"] = Vector2(clampf(b_pos.x + signf(dx) * push, _bridge_rect.position.x + PLAYER_HALF_W, _bridge_rect.end.x - PLAYER_HALF_W), b_pos.y)
+				a["pos"] = Vector2(clampf(a_pos.x - dir_ab * push, _bridge_rect.position.x + PLAYER_HALF_W, _bridge_rect.end.x - PLAYER_HALF_W), a_pos.y)
+				b["pos"] = Vector2(clampf(b_pos.x + dir_ab * push, _bridge_rect.position.x + PLAYER_HALF_W, _bridge_rect.end.x - PLAYER_HALF_W), b_pos.y)
 				a["state"] = FencerState.DUELING
 				b["state"] = FencerState.DUELING
 				var mid: Vector2 = (a_pos + b_pos) * 0.5
@@ -319,19 +328,34 @@ func _resolve_blade_clashes() -> void:
 				_fx.callout(mid - Vector2(0.0, 44.0), "PARRY!", Palette.MUSTARD, 0.65)
 				continue
 
+			if a_lunging and b_lunging:
+				# Simultaneous unmatched lunges resolve symmetrically (mutual KO leaves ROW contested)
+				var a_hits_b: bool = float(b["shield"]) <= 0.0
+				var b_hits_a: bool = float(a["shield"]) <= 0.0
+				if a_hits_b and b_hits_a:
+					_defeat_fencer(a_idx, b_idx, false)
+					_defeat_fencer(b_idx, a_idx, false)
+					if _row_holder == a_idx or _row_holder == b_idx:
+						_row_holder = -1
+				elif a_hits_b:
+					_defeat_fencer(a_idx, b_idx)
+				elif b_hits_a:
+					_defeat_fencer(b_idx, a_idx)
+				continue
+
 			if a_lunging and float(b["shield"]) <= 0.0:
-				var blocked: bool = bool(b["has_sword"]) and signf(-dx) == float(b["facing"]) and int(b["guard"]) == int(a["guard"]) and int(b["state"]) == FencerState.DUELING
+				var blocked: bool = bool(b["has_sword"]) and (dist < 4.0 or -dir_ab == float(b["facing"])) and int(b["guard"]) == int(a["guard"]) and int(b["state"]) == FencerState.DUELING
 				if blocked:
 					a["state"] = FencerState.DUELING
-					a["pos"] = Vector2(clampf(a_pos.x - signf(dx) * 38.0, _bridge_rect.position.x + PLAYER_HALF_W, _bridge_rect.end.x - PLAYER_HALF_W), a_pos.y)
+					a["pos"] = Vector2(clampf(a_pos.x - dir_ab * 38.0, _bridge_rect.position.x + PLAYER_HALF_W, _bridge_rect.end.x - PLAYER_HALF_W), a_pos.y)
 					_fx.ring((a_pos + b_pos) * 0.5, 36.0, Palette.MUSTARD, 0.22)
 				else:
 					_defeat_fencer(a_idx, b_idx)
 			elif b_lunging and float(a["shield"]) <= 0.0:
-				var blocked: bool = bool(a["has_sword"]) and signf(dx) == float(a["facing"]) and int(a["guard"]) == int(b["guard"]) and int(a["state"]) == FencerState.DUELING
+				var blocked: bool = bool(a["has_sword"]) and (dist < 4.0 or dir_ab == float(a["facing"])) and int(a["guard"]) == int(b["guard"]) and int(a["state"]) == FencerState.DUELING
 				if blocked:
 					b["state"] = FencerState.DUELING
-					b["pos"] = Vector2(clampf(b_pos.x + signf(dx) * 38.0, _bridge_rect.position.x + PLAYER_HALF_W, _bridge_rect.end.x - PLAYER_HALF_W), b_pos.y)
+					b["pos"] = Vector2(clampf(b_pos.x + dir_ab * 38.0, _bridge_rect.position.x + PLAYER_HALF_W, _bridge_rect.end.x - PLAYER_HALF_W), b_pos.y)
 					_fx.ring((a_pos + b_pos) * 0.5, 36.0, Palette.MUSTARD, 0.22)
 				else:
 					_defeat_fencer(b_idx, a_idx)
@@ -353,7 +377,10 @@ func _step_thrown_swords(delta: float) -> void:
 			if int(p["state"]) == FencerState.RESPAWNING or float(p["shield"]) > 0.0:
 				continue
 			if absf(pos.x - float((p["pos"] as Vector2).x)) <= PLAYER_HALF_W + 18.0:
-				_defeat_fencer(owner_idx, sidx)
+				var owner_alive: bool = _players.has(owner_idx) and int(_players[owner_idx]["state"]) != FencerState.RESPAWNING
+				_defeat_fencer(owner_idx, sidx, owner_alive)
+				if not owner_alive and _row_holder == sidx:
+					_row_holder = -1
 				hit = true
 				break
 		if not hit:
@@ -361,7 +388,7 @@ func _step_thrown_swords(delta: float) -> void:
 	_thrown_swords = kept
 
 
-func _defeat_fencer(winner_idx: int, loser_idx: int) -> void:
+func _defeat_fencer(winner_idx: int, loser_idx: int, grant_row: bool = true) -> void:
 	var loser: Dictionary = _players[loser_idx]
 	loser["state"] = FencerState.RESPAWNING
 	loser["respawn_timer"] = RESPAWN_DURATION
@@ -369,7 +396,8 @@ func _defeat_fencer(winner_idx: int, loser_idx: int) -> void:
 
 	var winner: Dictionary = _players[winner_idx]
 	winner["kills"] = int(winner["kills"]) + 1
-	_grant_right_of_way(winner_idx)
+	if grant_row:
+		_grant_right_of_way(winner_idx)
 
 	_fx.shake(0.16, 6.0)
 	_fx.ring(loser["pos"], 56.0, Palette.RED)
@@ -405,12 +433,15 @@ func _check_territory_gates(in_final: bool) -> void:
 	var zone_w: float = BRIDGE_LENGTH / float(ZONE_COUNT)
 	if _is_duel_mode and ((_row_dir > 0.0 and _next_gate_x >= _bridge_rect.end.x - 110.0) or (_row_dir < 0.0 and _next_gate_x <= _bridge_rect.position.x + 110.0)):
 		add_seat_score(_row_holder, 2)
+		_duel_winner = _row_holder
 		_duel_win_hold = 1.0
 		_fx.banner("P%d CLAIMS THE BRIDGE!" % (_row_holder + 1), _bridge_rect.get_center())
 		return
 
 	var next_x: float = _next_gate_x + _row_dir * zone_w
-	if next_x > _bridge_rect.end.x - 80.0:
+	if _is_duel_mode:
+		_next_gate_x = clampf(next_x, _bridge_rect.position.x + 80.0, _bridge_rect.end.x - 80.0)
+	elif next_x > _bridge_rect.end.x - 80.0:
 		_row_dir = -1.0
 		_next_gate_x = _bridge_rect.end.x - 80.0 - zone_w
 	elif next_x < _bridge_rect.position.x + 80.0:
@@ -430,7 +461,7 @@ func _respawn_x_for(sidx: int) -> float:
 func _finish_round() -> void:
 	var sort_keys: Dictionary = {}
 	for sidx in _seat_order:
-		sort_keys[sidx] = [float(scores.get(sidx, 0)), float(_players[sidx]["kills"])]
+		sort_keys[sidx] = [1.0 if sidx == _duel_winner else 0.0, float(scores.get(sidx, 0)), float(_players[sidx]["kills"])]
 	finish_with_sort_keys(sort_keys)
 
 
@@ -485,7 +516,13 @@ func _draw() -> void:
 		draw_rect(gpill, Palette.NAVY, false, 3.0)
 		draw_string(font, Vector2(gpill.position.x, gpill.position.y + 27.0), "GOAL LINE", HORIZONTAL_ALIGNMENT_CENTER, gpill.size.x, 22, Palette.PAPER)
 
-	# Draw fencing foils for armed players
+	draw_rect(br, Palette.NAVY, false, 4.5)
+
+
+func _draw_fx() -> void:
+	var font: Font = Palette.get_display_font()
+
+	# Fencing foils & thrown swords render above character sprites
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
 		if int(p["state"]) == FencerState.RESPAWNING or not bool(p["has_sword"]):
@@ -497,27 +534,23 @@ func _draw() -> void:
 		var hilt: Vector2 = pos + Vector2(face * 24.0, gy)
 		var tip: Vector2 = pos + Vector2(face * ext, gy - (6.0 if int(p["guard"]) == 0 else -4.0))
 		var blade_col: Color = Palette.MUSTARD if sidx == _row_holder else Palette.PAPER
-		draw_line(hilt, tip, Palette.NAVY, 9.0)
-		draw_line(hilt, tip, blade_col, 4.5)
-		draw_circle(hilt, 9.0, Palette.MUSTARD if sidx == _row_holder else Palette.RED)
-		draw_arc(hilt, 9.0, 0.0, TAU, 12, Palette.NAVY, 2.5)
+		_fx.draw_line(hilt, tip, Palette.NAVY, 9.0)
+		_fx.draw_line(hilt, tip, blade_col, 4.5)
+		_fx.draw_circle(hilt, 9.0, Palette.MUSTARD if sidx == _row_holder else Palette.RED)
+		_fx.draw_arc(hilt, 9.0, 0.0, TAU, 12, Palette.NAVY, 2.5)
 
-	# Thrown swords
 	for sw in _thrown_swords:
 		var sp: Vector2 = (sw["pos"] as Vector2) + _fx.shake_offset
 		var d: float = float(sw["dir"])
-		draw_line(sp - Vector2(d * 34.0, 0.0), sp + Vector2(d * 34.0, 0.0), Palette.NAVY, 9.0)
-		draw_line(sp - Vector2(d * 32.0, 0.0), sp + Vector2(d * 32.0, 0.0), Palette.RED, 4.5)
+		_fx.draw_line(sp - Vector2(d * 34.0, 0.0), sp + Vector2(d * 34.0, 0.0), Palette.NAVY, 9.0)
+		_fx.draw_line(sp - Vector2(d * 32.0, 0.0), sp + Vector2(d * 32.0, 0.0), Palette.RED, 4.5)
 
-	draw_rect(br, Palette.NAVY, false, 4.5)
-
-
-func _draw_fx() -> void:
-	var font: Font = Palette.get_display_font()
-	# Right-of-Way ADVANCE banner + drawn directional triangle above leader
+	# Right-of-Way ADVANCE banner + drawn directional triangle above leader's seat tag
 	if _row_holder >= 0 and int(_players[_row_holder]["state"]) != FencerState.RESPAWNING:
-		var lp: Vector2 = (_players[_row_holder]["pos"] as Vector2) + _fx.shake_offset
-		var box := Rect2(lp + Vector2(-72.0, -142.0), Vector2(144.0, 32.0))
+		var holder: Dictionary = _players[_row_holder]
+		var lp: Vector2 = (holder["pos"] as Vector2) + _fx.shake_offset
+		var tag_top: float = (holder["rig"] as CharacterRig).get_tag_top()
+		var box := Rect2(lp + Vector2(-72.0, tag_top - 40.0), Vector2(144.0, 32.0))
 		_fx.draw_rect(box, Palette.MUSTARD, true)
 		_fx.draw_rect(box, Palette.NAVY, false, 3.0)
 		_fx.draw_string(font, Vector2(box.position.x, box.position.y + 24.0), "ADVANCE!", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 24, Palette.NAVY)

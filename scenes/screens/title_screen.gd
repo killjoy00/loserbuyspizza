@@ -45,7 +45,7 @@ func _add_item(text: String, action: Callable) -> void:
 	btn.add_theme_font_override("font", Palette.get_display_font())
 	btn.add_theme_font_size_override("font_size", 64)
 	btn.add_theme_color_override("font_color", Palette.NAVY)
-	btn.add_theme_color_override("font_hover_color", Palette.NAVY)
+	btn.add_theme_color_override("font_hover_color", Palette.PAPER)
 	btn.add_theme_color_override("font_focus_color", Palette.PAPER)
 	btn.add_theme_color_override("font_pressed_color", Palette.PAPER)
 	btn.add_theme_color_override("font_hover_pressed_color", Palette.PAPER)

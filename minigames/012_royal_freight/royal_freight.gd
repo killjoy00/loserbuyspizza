@@ -131,6 +131,7 @@ func _on_minigame_setup() -> void:
 			"invuln": 0.6,
 			"strike_cd": 0.0,
 			"strike_fx": 0.0,
+			"drop_cd": 0.0,
 			"carrying_crate": -1,
 			"bot_job": "CART" if (role == UnitRole.RUNNER and slot_in_team % 2 == 0) else "CRATE",
 		}
@@ -145,17 +146,20 @@ func _on_minigame_setup() -> void:
 
 
 func _on_seat_leaving(seat_index: int) -> void:
+	var left: Dictionary = _players[seat_index]
 	for cr in _crates:
 		if int(cr["carrier"]) == seat_index:
 			cr["carrier"] = -1
-	var left: Dictionary = _players[seat_index]
+			cr["pos"] = left["pos"]
 	if int(left["role"]) != UnitRole.CAPTAIN:
 		return
 	for sidx in _seat_order: # every team needs a Captain, so a Runner takes the crown
 		var p: Dictionary = _players[sidx]
 		if sidx != seat_index and int(p["team"]) == int(left["team"]):
 			if int(p["carrying_crate"]) >= 0:
-				_crates[int(p["carrying_crate"])]["carrier"] = -1
+				var ci: int = int(p["carrying_crate"])
+				_crates[ci]["carrier"] = -1
+				_crates[ci]["pos"] = p["pos"]
 				p["carrying_crate"] = -1
 			p["role"] = UnitRole.CAPTAIN
 			return
@@ -183,8 +187,10 @@ func _on_minigame_tick(delta: float) -> void:
 		_fx.callout(_yard_rect.get_center(), "FINAL PUSH!", Palette.RED, 1.2)
 
 	_step_players(delta)
-	_step_crates()
-	_step_cart(delta, in_final)
+	if _win_hold_timer < 0.0:
+		_step_crates()
+	if _win_hold_timer < 0.0:
+		_step_cart(delta, in_final)
 	_sync_seat_plate_bars()
 	_sync_rigs()
 
@@ -192,18 +198,18 @@ func _on_minigame_tick(delta: float) -> void:
 
 
 func _on_minigame_time_up() -> void:
-	if _winner_team >= 0:
+	if _winner_team >= 0 or _winner_team == -2:
 		_finish_with_winner()
 		return
-	var sort_keys: Dictionary = {}
-	for sidx in _seat_order:
-		var tid: int = int(_players[sidx]["team"])
-		sort_keys[sidx] = [_team_best_bar(tid), _team_second_bar(tid)]
-	finish_with_sort_keys(sort_keys)
+	var b0: int = int(round(_team_best_bar(0) * 100.0))
+	var b1: int = int(round(_team_best_bar(1) * 100.0))
+	var s0: int = int(round(_team_second_bar(0) * 100.0))
+	var s1: int = int(round(_team_second_bar(1) * 100.0))
+	finish_with_team_totals({0: b0 * 101 + s0, 1: b1 * 101 + s1})
 
 
 func _trigger_victory(team_id: int, reason: String) -> void:
-	if _winner_team >= 0:
+	if _winner_team >= 0 or _winner_team == -2:
 		return
 	_winner_team = team_id
 	_win_hold_timer = WIN_HOLD_SEC
@@ -215,7 +221,23 @@ func _trigger_victory(team_id: int, reason: String) -> void:
 		(p["rig"] as CharacterRig).set_pose("win" if int(p["team"]) == team_id else "loss")
 
 
+func _trigger_tie_victory(reason: String) -> void:
+	if _winner_team >= 0 or _winner_team == -2:
+		return
+	_winner_team = -2
+	_win_hold_timer = WIN_HOLD_SEC
+	_fx.banner("PHOTO FINISH - %s!" % reason, _yard_rect.get_center(), Palette.MUSTARD)
+	_fx.shake(0.24, 7.0)
+	for sidx in _seat_order:
+		(_players[sidx]["rig"] as CharacterRig).set_pose("win")
+
+
 func _finish_with_winner() -> void:
+	if _winner_team == -2:
+		for sidx in _seat_order:
+			set_seat_score(sidx, MAX_BAR_PERCENT)
+		finish_with_team_totals({0: 1, 1: 1})
+		return
 	for sidx in _seat_order:
 		var tid: int = int(_players[sidx]["team"])
 		set_seat_score(sidx, MAX_BAR_PERCENT if tid == _winner_team else mini(99, int(round(_team_best_bar(tid) * 100.0))))
@@ -232,6 +254,7 @@ func _step_players(delta: float) -> void:
 		p["invuln"] = maxf(0.0, float(p["invuln"]) - delta)
 		p["strike_cd"] = maxf(0.0, float(p["strike_cd"]) - delta)
 		p["strike_fx"] = maxf(0.0, float(p["strike_fx"]) - delta)
+		p["drop_cd"] = maxf(0.0, float(p["drop_cd"]) - delta)
 
 		if float(p["stun_timer"]) > 0.0:
 			p["stun_timer"] = float(p["stun_timer"]) - delta
@@ -263,11 +286,12 @@ func _step_players(delta: float) -> void:
 					(p["rig"] as CharacterRig).trigger_squash(Vector2(1.26, 0.76))
 			else:
 				if int(p["carrying_crate"]) >= 0:
-					# Drop carried crate cleanly
+					# Drop carried crate cleanly with brief cooldown so auto-grab doesn't immediately re-grab it
 					var ci: int = int(p["carrying_crate"])
 					_crates[ci]["carrier"] = -1
 					_crates[ci]["pos"] = pos
 					p["carrying_crate"] = -1
+					p["drop_cd"] = 0.35
 				else:
 					_try_grab_crate(sidx)
 
@@ -291,22 +315,44 @@ func _step_players(delta: float) -> void:
 				pa["pos"] = pos_a
 				pb["pos"] = pos_b
 
-	# Resolve Captain strikes simultaneously so mutual Captain strikes parry!
-	if pending_strikes.size() == 2:
-		var a: Dictionary = _players[pending_strikes[0]]
-		var b: Dictionary = _players[pending_strikes[1]]
-		if int(a["team"]) != int(b["team"]) and (a["pos"] as Vector2).distance_to(b["pos"]) <= STRIKE_RANGE:
-			var mid: Vector2 = ((a["pos"] as Vector2) + (b["pos"] as Vector2)) * 0.5
-			_fx.ring(mid, 52.0, Palette.MUSTARD, 0.28)
-			_fx.callout(mid - Vector2(0.0, 36.0), "PARRY!", Palette.MUSTARD, 0.75)
-			return
+	# Resolve Captain strikes simultaneously: mutual vulnerable Captain strikes parry each other
+	# without cancelling swings against nearby Runners.
+	var parried_captains: Dictionary = {}
+	if pending_strikes.size() >= 2:
+		for i in range(pending_strikes.size()):
+			for j in range(i + 1, pending_strikes.size()):
+				var a_idx: int = pending_strikes[i]
+				var b_idx: int = pending_strikes[j]
+				var a: Dictionary = _players[a_idx]
+				var b: Dictionary = _players[b_idx]
+				if int(a["team"]) == int(b["team"]) or float(a["invuln"]) > 0.0 or float(b["invuln"]) > 0.0:
+					continue
+				if (a["pos"] as Vector2).distance_to(b["pos"]) <= STRIKE_RANGE:
+					var diff: Vector2 = (b["pos"] as Vector2) - (a["pos"] as Vector2)
+					var nrm: Vector2 = diff.normalized() if diff.length() > 0.01 else Vector2.RIGHT
+					var pos_a: Vector2 = (a["pos"] as Vector2) - nrm * 36.0
+					var pos_b: Vector2 = (b["pos"] as Vector2) + nrm * 36.0
+					pos_a.x = clampf(pos_a.x, _yard_rect.position.x + PLAYER_RADIUS, _yard_rect.end.x - PLAYER_RADIUS)
+					pos_a.y = clampf(pos_a.y, min_y, max_y)
+					pos_b.x = clampf(pos_b.x, _yard_rect.position.x + PLAYER_RADIUS, _yard_rect.end.x - PLAYER_RADIUS)
+					pos_b.y = clampf(pos_b.y, min_y, max_y)
+					a["pos"] = pos_a
+					b["pos"] = pos_b
+					parried_captains[a_idx] = true
+					parried_captains[b_idx] = true
+					var mid: Vector2 = (pos_a + pos_b) * 0.5
+					_fx.ring(mid, 52.0, Palette.MUSTARD, 0.28)
+					_fx.callout(mid - Vector2(0.0, 36.0), "PARRY!", Palette.MUSTARD, 0.75)
 
+	var duel_winners: Array[int] = []
 	for striker_idx in pending_strikes:
 		var cap: Dictionary = _players[striker_idx]
 		var cpos: Vector2 = cap["pos"]
 		var cteam: int = int(cap["team"])
 		for other_idx in _seat_order:
 			if other_idx == striker_idx:
+				continue
+			if parried_captains.has(striker_idx) and parried_captains.has(other_idx):
 				continue
 			var o: Dictionary = _players[other_idx]
 			if int(o["team"]) == cteam or float(o["stun_timer"]) > 0.0 or float(o["invuln"]) > 0.0:
@@ -325,11 +371,15 @@ func _step_players(delta: float) -> void:
 					_duels_won[cteam] = int(_duels_won[cteam]) + 1
 					_fx.shake(0.22)
 					_fx.callout((o["pos"] as Vector2) - Vector2(0.0, 44.0), "DUEL %d/%d!" % [int(_duels_won[cteam]), DUELS_TO_WIN], Palette.MUSTARD, 1.0)
-					if int(_duels_won[cteam]) >= DUELS_TO_WIN:
-						_trigger_victory(cteam, "CAPTAIN DUELS")
-						return
+					if int(_duels_won[cteam]) >= DUELS_TO_WIN and not duel_winners.has(cteam):
+						duel_winners.append(cteam)
 				else:
 					_fx.callout((o["pos"] as Vector2) - Vector2(0.0, 44.0), "STUNNED!", Palette.RED, 0.8)
+
+	if duel_winners.size() == 1:
+		_trigger_victory(duel_winners[0], "CAPTAIN DUELS")
+	elif duel_winners.size() >= 2:
+		_trigger_tie_victory("CAPTAIN DUELS")
 
 
 func _try_grab_crate(seat_idx: int) -> void:
@@ -350,9 +400,10 @@ func _try_grab_crate(seat_idx: int) -> void:
 func _step_crates() -> void:
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
-		if int(p["role"]) == UnitRole.RUNNER and float(p["stun_timer"]) <= 0.0 and int(p["carrying_crate"]) < 0:
+		if int(p["role"]) == UnitRole.RUNNER and float(p["stun_timer"]) <= 0.0 and float(p["drop_cd"]) <= 0.0 and int(p["carrying_crate"]) < 0:
 			_try_grab_crate(sidx)
 
+	var crate_winners: Array[int] = []
 	for i in range(_crates.size()):
 		var cr: Dictionary = _crates[i]
 		var cseat: int = int(cr["carrier"])
@@ -371,9 +422,13 @@ func _step_crates() -> void:
 			_fx.shake(0.18, 5.3)
 			_fx.ring(pos, 62.0, Palette.MUSTARD, 0.34)
 			_fx.callout(pos - Vector2(0.0, 44.0), "CRATE %d/%d!" % [int(_crates_delivered[tid]), CRATES_TO_WIN], Palette.RED if tid == 0 else Palette.DARK_TEAL, 1.0)
-			if int(_crates_delivered[tid]) >= CRATES_TO_WIN:
-				_trigger_victory(tid, "CRATES")
-				return
+			if int(_crates_delivered[tid]) >= CRATES_TO_WIN and not crate_winners.has(tid):
+				crate_winners.append(tid)
+
+	if crate_winners.size() == 1:
+		_trigger_victory(crate_winners[0], "CRATES")
+	elif crate_winners.size() >= 2:
+		_trigger_tie_victory("CRATES")
 
 
 func _step_cart(delta: float, in_final: bool) -> void:
@@ -562,21 +617,37 @@ func _draw() -> void:
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]
 		var pos: Vector2 = (p["pos"] as Vector2) + _fx.shake_offset
-		var tcol: Color = Palette.RED if int(p["team"]) == 0 else Palette.DARK_TEAL
+		var tid: int = int(p["team"])
+		var tcol: Color = Palette.RED if tid == 0 else Palette.DARK_TEAL
 		draw_arc(pos + Vector2(0.0, 36.0), 44.0, 0.0, TAU, 24, tcol, 5.5)
+		if SessionManager.pattern_markers:
+			var mp: Vector2 = pos + Vector2(0.0, 62.0)
+			if tid == 0:
+				var dia := PackedVector2Array([mp + Vector2(0, -7), mp + Vector2(7, 0), mp + Vector2(0, 7), mp + Vector2(-7, 0)])
+				draw_colored_polygon(dia, tcol)
+				dia.append(dia[0])
+				draw_polyline(dia, Palette.NAVY, 2.0)
+			else:
+				draw_circle(mp, 6.5, tcol)
+				draw_arc(mp, 6.5, 0.0, TAU, 16, Palette.NAVY, 2.0)
 		if int(p["role"]) == UnitRole.CAPTAIN and float(p["strike_fx"]) > 0.0:
 			draw_arc(pos, STRIKE_RANGE, 0.0, TAU, 24, Palette.MUSTARD, 6.0)
 
-	# Supply Crates
+	# Loose supply crates on floor (carried crates draw on _fx above characters)
 	for cr in _crates:
-		var cp: Vector2 = (cr["pos"] as Vector2) + _fx.shake_offset
-		var box := Rect2(cp - Vector2(CRATE_SIZE * 0.5, CRATE_SIZE * 0.5), Vector2(CRATE_SIZE, CRATE_SIZE))
-		draw_rect(box, Palette.MUSTARD, true)
-		draw_rect(box, Palette.NAVY, false, 3.5)
-		draw_line(box.position, box.end, Palette.NAVY, 2.5)
-		draw_line(Vector2(box.end.x, box.position.y), Vector2(box.position.x, box.end.y), Palette.NAVY, 2.5)
+		if int(cr["carrier"]) >= 0:
+			continue
+		_draw_crate(self, (cr["pos"] as Vector2) + _fx.shake_offset)
 
 	draw_rect(inner, Palette.NAVY, false, 4.5)
+
+
+func _draw_crate(canvas: CanvasItem, cp: Vector2) -> void:
+	var box := Rect2(cp - Vector2(CRATE_SIZE * 0.5, CRATE_SIZE * 0.5), Vector2(CRATE_SIZE, CRATE_SIZE))
+	canvas.draw_rect(box, Palette.MUSTARD, true)
+	canvas.draw_rect(box, Palette.NAVY, false, 3.5)
+	canvas.draw_line(box.position, box.end, Palette.NAVY, 2.5)
+	canvas.draw_line(Vector2(box.end.x, box.position.y), Vector2(box.position.x, box.end.y), Palette.NAVY, 2.5)
 
 
 func _draw_team_win_bars(hud: Rect2, tid: int, font: Font) -> void:
@@ -605,6 +676,11 @@ func _draw_team_win_bars(hud: Rect2, tid: int, font: Font) -> void:
 
 
 func _draw_fx() -> void:
+	# Carried crates render above character sprites
+	for cr in _crates:
+		if int(cr["carrier"]) >= 0:
+			_draw_crate(_fx, (cr["pos"] as Vector2) + _fx.shake_offset)
+
 	# Crown on each Captain's seat tag
 	for sidx in _seat_order:
 		var p: Dictionary = _players[sidx]

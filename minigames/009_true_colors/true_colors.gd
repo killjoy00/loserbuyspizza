@@ -75,6 +75,7 @@ func _on_minigame_setup() -> void:
 
 	z_index = ArenaController.Z_FLOOR
 	_fx = GameFx.new(fx_rng)
+	_fx.draw.connect(_draw_fx)
 	add_child(_fx)
 
 	var vp: Vector2 = get_viewport_rect().size
@@ -226,6 +227,10 @@ func _step_players(delta: float) -> void:
 		var prev_feet_y: float = pos.y + 54.0
 		pos += vel * delta
 		pos.x = clampf(pos.x, _tower_rect.position.x + PLAYER_HALF_W, _tower_rect.end.x - PLAYER_HALF_W)
+		var min_y: float = _tower_rect.position.y + 52.0
+		if pos.y < min_y:
+			pos.y = min_y
+			vel.y = maxf(0.0, vel.y)
 
 		# One-way landing on solid platforms
 		var landed: bool = false
@@ -243,6 +248,8 @@ func _step_players(delta: float) -> void:
 						landed = true
 						break
 		p["on_ground"] = landed
+		if not landed and int(p["jumps_left"]) >= MAX_JUMPS:
+			p["jumps_left"] = MAX_JUMPS - 1
 
 		# Fall below tower -> clean reset onto bottom neutral floor
 		if pos.y > _tower_rect.position.y + FALL_RESET_Y:
@@ -270,8 +277,8 @@ func _compute_bot_input(p: Dictionary) -> Dictionary:
 	var pos: Vector2 = p["pos"]
 	var vel: Vector2 = p["vel"]
 
-	# If near top tier, sprint straight toward the active summit flag!
-	if pos.y < _flag_pos.y + 150.0:
+	# If on the top tier, sprint straight toward the active summit flag!
+	if pos.y < _flag_pos.y + 85.0:
 		var dx_f: float = _flag_pos.x - pos.x
 		var want_j: bool = (pos.y > _flag_pos.y + 20.0 and float(p["bot_jump_cd"]) <= 0.0 and (bool(p["on_ground"]) or vel.y > 40.0))
 		if want_j:
@@ -353,7 +360,6 @@ func _draw() -> void:
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		vp = Vector2(1920.0, 1080.0)
-	var font: Font = Palette.get_display_font()
 	draw_rect(Rect2(Vector2.ZERO, vp), Palette.PAPER, true)
 
 	var outer: Rect2 = _tower_rect.grow(WALL_PAD)
@@ -380,55 +386,64 @@ func _draw() -> void:
 		var col: Color = _color_for_id(cid)
 		if _is_platform_solid(plat):
 			draw_rect(r, col, true)
-			_draw_platform_pattern(r, cid)
+			_draw_platform_pattern(self, r, cid)
 			draw_rect(r, Palette.NAVY, false, 3.5)
 		else:
 			draw_rect(r, Color(col.r, col.g, col.b, 0.12), true)
 			draw_rect(r, Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.28), false, 2.0)
 
-	# Vertical sweeping light bar
+	draw_rect(_tower_rect, Palette.NAVY, false, 4.0)
+
+
+func _draw_fx() -> void:
+	var font: Font = Palette.get_display_font()
+	var nxt_col: Color = _color_for_id(_next_color)
+
+	# Vertical sweeping light bar above characters
 	if _sweeping:
-		draw_line(Vector2(_sweep_x, _tower_rect.position.y), Vector2(_sweep_x, _tower_rect.end.y), nxt_col, 14.0)
-		draw_line(Vector2(_sweep_x, _tower_rect.position.y), Vector2(_sweep_x, _tower_rect.end.y), Palette.PAPER, 4.0)
+		_fx.draw_line(Vector2(_sweep_x, _tower_rect.position.y), Vector2(_sweep_x, _tower_rect.end.y), nxt_col, 14.0)
+		_fx.draw_line(Vector2(_sweep_x, _tower_rect.position.y), Vector2(_sweep_x, _tower_rect.end.y), Palette.PAPER, 4.0)
 
 	# Active Summit Flag
-	draw_line(_flag_pos + Vector2(0.0, 42.0), _flag_pos + Vector2(0.0, -34.0), Palette.NAVY, 6.0)
+	_fx.draw_line(_flag_pos + Vector2(0.0, 42.0), _flag_pos + Vector2(0.0, -34.0), Palette.NAVY, 6.0)
 	var flag_pts := PackedVector2Array([
 		_flag_pos + Vector2(2.0, -34.0),
 		_flag_pos + Vector2(54.0, -16.0),
 		_flag_pos + Vector2(2.0, 2.0),
 	])
-	draw_colored_polygon(flag_pts, Palette.RED if _elapsed >= CLIMB_PHASE_DURATION else Palette.MUSTARD)
-	draw_polyline(PackedVector2Array([flag_pts[0], flag_pts[1], flag_pts[2], flag_pts[0]]), Palette.NAVY, 3.5)
+	_fx.draw_colored_polygon(flag_pts, Palette.RED if _elapsed >= CLIMB_PHASE_DURATION else Palette.MUSTARD)
+	_fx.draw_polyline(PackedVector2Array([flag_pts[0], flag_pts[1], flag_pts[2], flag_pts[0]]), Palette.NAVY, 3.5)
 
-	# Upper-left NEXT light color preview pill
-	var hud := Rect2(Vector2(_tower_rect.position.x + 14.0, _tower_rect.position.y + 10.0), Vector2(210.0, 46.0))
-	draw_rect(hud, nxt_col, true)
-	draw_rect(hud, Palette.NAVY, false, 3.5)
+	# Upper-left NEXT light color + matching pattern preview pill
+	var hud := Rect2(Vector2(_tower_rect.position.x + 14.0, _tower_rect.position.y + 10.0), Vector2(262.0, 46.0))
+	_fx.draw_rect(hud, nxt_col, true)
+	var swatch := Rect2(hud.position + Vector2(8.0, 8.0), Vector2(44.0, 30.0))
+	_fx.draw_rect(swatch, nxt_col, true)
+	_draw_platform_pattern(_fx, swatch, _next_color)
+	_fx.draw_rect(swatch, Palette.NAVY, false, 2.5)
+	_fx.draw_rect(hud, Palette.NAVY, false, 3.5)
 	var hud_fg: Color = Palette.NAVY if _next_color == COLOR_MUSTARD else Palette.PAPER
-	draw_string(font, Vector2(hud.position.x, hud.position.y + 33.0), "NEXT OUT: %s" % COLOR_NAMES[_next_color], HORIZONTAL_ALIGNMENT_CENTER, hud.size.x, 26, hud_fg)
-
-	draw_rect(_tower_rect, Palette.NAVY, false, 4.0)
+	_fx.draw_string(font, Vector2(hud.position.x + 56.0, hud.position.y + 33.0), "NEXT OUT: %s" % COLOR_NAMES[_next_color], HORIZONTAL_ALIGNMENT_CENTER, hud.size.x - 62.0, 24, hud_fg)
 
 
-func _draw_platform_pattern(r: Rect2, cid: int) -> void:
-	var ink := Color(Palette.PAPER.r, Palette.PAPER.g, Palette.PAPER.b, 0.55) if cid != COLOR_MUSTARD else Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.35)
+func _draw_platform_pattern(canvas: CanvasItem, r: Rect2, cid: int) -> void:
+	var ink := Color(Palette.PAPER.r, Palette.PAPER.g, Palette.PAPER.b, 0.55) if cid != COLOR_MUSTARD else Color(Palette.NAVY.r, Palette.NAVY.g, Palette.NAVY.b, 0.45)
 	if cid == COLOR_RED:
 		# Diagonal stripes
-		var x: float = r.position.x + 16.0
-		while x < r.end.x - 10.0:
-			draw_line(Vector2(x, r.position.y + 4.0), Vector2(x - 10.0, r.end.y - 4.0), ink, 3.5)
-			x += 24.0
+		var x: float = r.position.x + 14.0
+		while x < r.end.x - 4.0:
+			canvas.draw_line(Vector2(x, r.position.y + 4.0), Vector2(x - 10.0, r.end.y - 4.0), ink, 3.5)
+			x += 18.0
 	elif cid == COLOR_TEAL:
 		# Polka dots
-		var x: float = r.position.x + 22.0
-		while x < r.end.x - 14.0:
-			draw_circle(Vector2(x, r.get_center().y), 5.0, ink)
-			x += 28.0
+		var x: float = r.position.x + 14.0
+		while x < r.end.x - 8.0:
+			canvas.draw_circle(Vector2(x, r.get_center().y), 4.5, ink)
+			x += 18.0
 	else:
 		# Chevrons
-		var x: float = r.position.x + 20.0
-		while x < r.end.x - 16.0:
+		var x: float = r.position.x + 14.0
+		while x < r.end.x - 10.0:
 			var cy: float = r.get_center().y
-			draw_polyline(PackedVector2Array([Vector2(x - 8.0, cy + 5.0), Vector2(x, cy - 5.0), Vector2(x + 8.0, cy + 5.0)]), ink, 3.0)
-			x += 28.0
+			canvas.draw_polyline(PackedVector2Array([Vector2(x - 6.0, cy + 5.0), Vector2(x, cy - 5.0), Vector2(x + 6.0, cy + 5.0)]), ink, 3.0)
+			x += 18.0

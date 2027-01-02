@@ -13,12 +13,17 @@ Checks:
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GAMES_DIR = ROOT / "docs" / "games"
+CATALOG_JSON = ROOT / "data" / "minigames.json"
+
+VALID_FORMATS = {"Free-for-all", "Duel", "Teams", "Pairs", "One vs. the rest", "All together"}
+VALID_SCORINGS = {"Individual", "Duel", "Fixed Teams", "Pairs", "Fixed 1vRest", "Co-op"}
 
 PLAYABLE_1080_W = 1920.0 - 96.0 * 2.0  # 1728.0
 PLAYABLE_1080_H = 1080.0 - 110.0 - 150.0  # 820.0
@@ -90,6 +95,8 @@ def parse_tuning_numbers(sec9: str) -> tuple[dict[str, float], dict[str, str], l
                 val = float(eval(cleaned, {"__builtins__": {}}, env))
                 env[name] = val
                 progressed = True
+                if name.endswith("_HZ") and val > 3.0:
+                    errors.append(f"Derived flash rate {name}={val} Hz exceeds 3.0 Hz cap")
             except Exception:
                 pass
         if not progressed:
@@ -116,13 +123,17 @@ def check_spec(path: Path) -> list[str]:
         if len(words) > 10:
             errors.append(f"Intro Objective has {len(words)} words (max 10): {m_obj.group(1)}")
 
-    # Format and Scoring rows intact (exactly 3 pipes)
-    for field in ("Format", "Scoring"):
+    # Format and Scoring rows intact (exactly 3 pipes) and valid
+    for field, allowed in (("Format", VALID_FORMATS), ("Scoring", VALID_SCORINGS)):
         m_row = re.search(rf"^\| {field} \|.*$", text, re.M)
         if not m_row:
             errors.append(f"Missing Section 1 '{field}' row")
         elif m_row.group(0).count("|") != 3:
             errors.append(f"Broken table pipes in '{field}' row: {m_row.group(0)}")
+        else:
+            val = m_row.group(0).strip("|").split("|")[1].strip().strip("`")
+            if val not in allowed:
+                errors.append(f"Invalid Section 1 '{field}' value '{val}' (expected one of {sorted(allowed)})")
 
     # Initial Roles bullet present in Section 6
     if "- **Initial Roles:**" not in text:
@@ -179,12 +190,30 @@ def check_spec(path: Path) -> list[str]:
 
 def check_flash_code(path: Path) -> list[str]:
     """DOUBLE SPEED would double a flash rate, so code must read every *_HZ constant through flash_hz()."""
-    return [
-        f"line {n}: {m.group(0)} must be wrapped in flash_hz()"
-        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-        if not line.lstrip().startswith("const ")
-        for m in re.finditer(r"(?<!flash_hz\()\b[A-Z][A-Z0-9_]*_HZ\b", line)
-    ]
+    errs: list[str] = []
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        code = line.split("#", 1)[0]
+        if code.lstrip().startswith("const "):
+            continue
+        for m in re.finditer(r"(?<!flash_hz\()\b[A-Z][A-Z0-9_]*_HZ\b", code):
+            errs.append(f"line {n}: {m.group(0)} must be wrapped in flash_hz()")
+    return errs
+
+
+def check_catalog() -> list[str]:
+    errs: list[str] = []
+    data = json.loads(CATALOG_JSON.read_text(encoding="utf-8"))
+    for entry in data.get("minigames", []):
+        idx = entry.get("catalog_idx")
+        if entry.get("status") == "playable":
+            obj = str(entry.get("intro_objective", "")).strip()
+            if not obj:
+                errs.append(f"data/minigames.json: #{idx} ({entry.get('title')}) is playable but missing intro_objective")
+        for key in ("title", "inspiration", "hook", "rule", "intro_objective"):
+            val = str(entry.get(key, ""))
+            if "↗" in val:
+                errs.append(f"data/minigames.json: #{idx} field '{key}' contains unsupported glyph '↗'")
+    return errs
 
 
 def main() -> None:
@@ -200,6 +229,8 @@ def main() -> None:
 
     for script in sorted((ROOT / "minigames").glob("*/*.gd")):
         all_errors += [f"{script.name}: {e}" for e in check_flash_code(script)]
+
+    all_errors += check_catalog()
 
     if all_errors:
         print("\nFAILED:")

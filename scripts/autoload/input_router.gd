@@ -121,6 +121,7 @@ func unassign_seat(seat_index: int) -> void:
 func clear_all_assignments() -> void:
 	_seat_to_device.clear()
 	_device_to_seat.clear()
+	_identity_by_seat.clear()
 	_waiting_seats.clear()
 
 
@@ -182,7 +183,9 @@ func is_held(seat_index: int, button: String) -> bool:
 ## Buttons held right now will not count as "just pressed" on the next tick.
 func ignore_held_buttons() -> void:
 	for dev_id in get_all_active_device_ids():
-		_curr_state[dev_id] = _sample_device_buttons(dev_id)
+		var sampled: Dictionary = _sample_device_buttons(dev_id)
+		_prev_state[dev_id] = sampled
+		_curr_state[dev_id] = sampled
 
 
 ## True if this event may drive a menu belonging to one seat (-1: whoever is on the keyboard).
@@ -261,13 +264,20 @@ func _sample_device_buttons(dev_id: int) -> Dictionary:
 
 func _on_joy_connection_changed(device_id: int, connected: bool) -> void:
 	if connected:
+		if _device_to_seat.has(device_id):
+			return
 		var identity := _device_identity(device_id)
 		var matches: Array = _waiting_seats.keys().filter(func(s) -> bool: return _waiting_seats[s] == identity)
 		if matches.size() == 1: # 2+ identical pads out: wait for an A press instead of guessing
+			var sampled: Dictionary = _sample_device_buttons(device_id)
+			_prev_state[device_id] = sampled
+			_curr_state[device_id] = sampled
 			_bind(matches[0], device_id)
 		return
 	_prev_state.erase(device_id) # a stale edge would read as "just pressed" forever
 	_curr_state.erase(device_id)
+	if last_confirm_device == device_id:
+		last_confirm_device = DEVICE_KB_1
 	if _device_to_seat.has(device_id):
 		var seat_idx: int = int(_device_to_seat[device_id])
 		_device_to_seat.erase(device_id)

@@ -74,8 +74,14 @@ func _ready() -> void:
 			_add_leave_button(grid, seat_index)
 		# Say who is beside whom, or Godot 4.8 goes from one of these to RESUME or QUIT.
 		for i in grid.get_child_count():
-			var beside: Node = grid.get_child(i ^ 1) if i ^ 1 < grid.get_child_count() else grid.get_child(i)
-			grid.get_child(i).set("focus_neighbor_left" if i % 2 else "focus_neighbor_right", grid.get_child(i).get_path_to(beside))
+			var cell: Control = grid.get_child(i)
+			var beside: Node = grid.get_child(i ^ 1) if i ^ 1 < grid.get_child_count() else cell
+			if grid.columns == 2:
+				cell.focus_neighbor_left = cell.get_path_to(beside if i % 2 == 1 else cell)
+				cell.focus_neighbor_right = cell.get_path_to(beside if i % 2 == 0 else cell)
+			else:
+				cell.focus_neighbor_left = cell.get_path_to(cell)
+				cell.focus_neighbor_right = cell.get_path_to(cell)
 	_add_button(box, "QUIT TO TITLE", _close_and_go.bind("title"))
 
 	# Stamp in, then hand over control
@@ -107,6 +113,9 @@ func _is_start_press(event: InputEvent) -> bool:
 
 
 func _close_and_go(screen_key: String) -> void:
+	var host := get_parent()
+	if host and host.has_method("cancel_for_menu"):
+		host.call("cancel_for_menu")
 	close()
 	SceneRouter.go_to(screen_key, "peel")
 
@@ -141,6 +150,7 @@ func _add_button(box: Container, text: String, action: Callable) -> Button:
 	var btn := Button.new()
 	btn.text = text
 	Palette.style_button(btn, 48, false)
+	btn.mouse_entered.connect(btn.grab_focus)
 	if action.is_valid():
 		btn.pressed.connect(action)
 	box.add_child(btn)

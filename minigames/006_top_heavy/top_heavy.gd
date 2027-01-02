@@ -198,10 +198,7 @@ func _on_minigame_time_up() -> void:
 		for sidx in bay["seats"]:
 			set_seat_score(int(sidx), int(bay["height_cm"]))
 			sort_keys[int(sidx)] = [h, pk]
-	if scoring_mode == "Pairs":
-		finish_with_current_scores()
-	else:
-		finish_with_sort_keys(sort_keys)
+	finish_with_sort_keys(sort_keys)
 
 
 func _load_next_piece(bay: Dictionary) -> void:
@@ -253,13 +250,15 @@ func _step_bay(bay: Dictionary, delta: float, in_gust: bool, gust_force: float) 
 		want_rot = bool(d_inp["rot"])
 		cart_mx = _read_slider_input(bay, s_seat, bool(is_bots[s_slot]))
 
-	# Move foundation cart (and apply counter-torque from cart acceleration!)
+	# Move foundation cart (compute actual velocity after wall clamping so walls do not add phantom torque)
+	var old_x: float = float(bay["cart_x"])
 	var old_vx: float = float(bay["cart_vx"])
-	var new_vx: float = cart_mx * CART_SPEED
-	var cart_x: float = clampf(float(bay["cart_x"]) + new_vx * delta, rect.position.x + CART_WIDTH * 0.5 + 10.0, rect.end.x - CART_WIDTH * 0.5 - 10.0)
+	var desired_vx: float = cart_mx * CART_SPEED
+	var cart_x: float = clampf(old_x + desired_vx * delta, rect.position.x + CART_WIDTH * 0.5 + 10.0, rect.end.x - CART_WIDTH * 0.5 - 10.0)
+	var actual_vx: float = (cart_x - old_x) / maxf(0.001, delta)
 	bay["cart_x"] = cart_x
-	bay["cart_vx"] = new_vx
-	var cart_accel: float = (new_vx - old_vx) / maxf(0.01, delta)
+	bay["cart_vx"] = actual_vx
+	var cart_accel: float = (actual_vx - old_vx) / maxf(0.01, delta)
 
 	# Move overhead crane
 	var crane_x: float = clampf(float(bay["crane_x"]) + crane_mx * CRANE_SPEED * delta, rect.position.x + 64.0, rect.end.x - 64.0)
@@ -281,7 +280,7 @@ func _step_bay(bay: Dictionary, delta: float, in_gust: bool, gust_force: float) 
 				"h": float(held["h"]),
 				"color_idx": int(held["color_idx"]),
 				"x": crane_x,
-				"y": crane_y,
+				"y": crane_y + float(held["h"]) * 0.35,
 				"vy": 80.0,
 			}
 			bay["held_piece"] = {}
@@ -334,7 +333,7 @@ func _step_bay(bay: Dictionary, delta: float, in_gust: bool, gust_force: float) 
 			com_x += float(blk["offset_x"])
 		com_x /= float(stack_arr.size())
 		var height_factor: float = clampf(float(stack_arr.size()) * 0.16, 0.2, 2.2)
-		var torque: float = com_x * 0.18 * height_factor + gust_force * height_factor - cart_accel * 0.012 - float(bay["tilt_deg"]) * 1.6
+		var torque: float = com_x * 0.18 * height_factor + (gust_force * height_factor if in_gust else 0.0) - cart_accel * 0.012 - float(bay["tilt_deg"]) * 1.6
 		bay["tilt_vel"] = (float(bay["tilt_vel"]) + torque * delta) * exp(-1.8 * delta)
 		bay["tilt_deg"] = float(bay["tilt_deg"]) + float(bay["tilt_vel"]) * delta
 
@@ -347,13 +346,11 @@ func _step_bay(bay: Dictionary, delta: float, in_gust: bool, gust_force: float) 
 			bay["tilt_deg"] = 0.0
 			bay["tilt_vel"] = 0.0
 			_update_bay_scores(bay)
+			_fx.shake(0.16, 6.0)
 			_fx.callout(Vector2(cart_x, rect.get_center().y), "TOPPLED!", Palette.RED, 1.0)
 	else:
 		bay["tilt_deg"] = lerpf(float(bay["tilt_deg"]), 0.0, clampf(5.0 * delta, 0.0, 1.0))
 		bay["tilt_vel"] = 0.0
-
-	if in_gust and not stack_arr.is_empty():
-		bay["tilt_vel"] = float(bay["tilt_vel"]) + gust_force * 0.15 * delta
 
 
 func _update_bay_scores(bay: Dictionary) -> void:
@@ -396,7 +393,7 @@ func _read_dropper_input(bay: Dictionary, seat_idx: int, is_bot: bool, has_falli
 			"rot": is_seat_just_pressed(seat_idx, "cancel"),
 		}
 	if has_falling:
-		return {"mx": 0.0, "drop": false, "rot": false}
+		return bot_play(seat_idx, {"mx": 0.0, "drop": false, "rot": false})
 	var target_x: float = _stack_top_world_x(bay) + float(bay["bot_aim_err"])
 	var dx: float = target_x - float(bay["crane_x"])
 	return bot_play(seat_idx, {
@@ -409,7 +406,7 @@ func _read_dropper_input(bay: Dictionary, seat_idx: int, is_bot: bool, has_falli
 func _read_slider_input(bay: Dictionary, seat_idx: int, is_bot: bool) -> float:
 	if not is_bot:
 		return get_seat_move_vector(seat_idx).x
-	return bot_play(seat_idx, _bot_slide(bay))
+	return float(bot_play(seat_idx, _bot_slide(bay), [], "mx"))
 
 
 func _bot_slide(bay: Dictionary) -> float:
@@ -433,7 +430,7 @@ func _read_solo_input(bay: Dictionary, seat_idx: int, is_bot: bool, has_falling:
 			"rot": is_seat_just_pressed(seat_idx, "cancel"),
 		}
 	if has_falling:
-		return {"mx": _read_slider_input(bay, seat_idx, true), "drop": false, "rot": false}
+		return bot_play(seat_idx, {"mx": _bot_slide(bay), "drop": false, "rot": false})
 	return _read_dropper_input(bay, seat_idx, true, false)
 
 
@@ -478,16 +475,17 @@ func _draw_bay(bay: Dictionary, best_h: int, font: Font) -> void:
 	var d_slot: int = int(bay["dropper_slot"]) % seats.size()
 	var height_txt: String = "%d cm" % int(bay["height_cm"])
 	var is_leader: bool = best_h > 0 and int(bay["height_cm"]) == best_h
-	draw_string(font, Vector2(head.position.x, head.position.y + 42.0), height_txt, HORIZONTAL_ALIGNMENT_CENTER, head.size.x, 38, Palette.RED if is_leader else Palette.NAVY)
+	draw_string(font, Vector2(head.position.x, head.position.y + 40.0), height_txt, HORIZONTAL_ALIGNMENT_CENTER, head.size.x, 38, Palette.RED if is_leader else Palette.NAVY)
 	if seats.size() > 1:
 		var pill_w: float = (head.size.x - 2.0 * 62.0 - 10.0) * 0.5
+		var pill_font: int = 24 if pill_w < 130.0 else 28
 		for slot in range(2):
 			var is_dropper: bool = slot == d_slot
 			var pill := Rect2(head.position + Vector2(62.0 + float(slot) * (pill_w + 10.0), 50.0), Vector2(pill_w, 36.0))
 			draw_rect(pill, Palette.RED if is_dropper else Palette.DARK_TEAL, true)
 			draw_rect(pill, Palette.NAVY, false, 3.0)
-			draw_string(font, pill.position + Vector2(0.0, 28.0), "P%d %s" % [int(seats[slot]) + 1, "DROP" if is_dropper else "SLIDE"], HORIZONTAL_ALIGNMENT_CENTER, pill_w, 28, Palette.PAPER)
-		draw_string(font, Vector2(r.position.x, r.end.y - 6.0), "SWAP IN %d" % (PIECES_PER_SWAP - int(bay["drops_since_swap"])), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, Palette.NAVY)
+			draw_string(font, pill.position + Vector2(0.0, 27.0), "P%d %s" % [int(seats[slot]) + 1, "DROP" if is_dropper else "SLIDE"], HORIZONTAL_ALIGNMENT_CENTER, pill_w, pill_font, Palette.PAPER)
+		draw_string(font, Vector2(r.end.x - 116.0, head.end.y + 40.0), "SWAP %d" % (PIECES_PER_SWAP - int(bay["drops_since_swap"])), HORIZONTAL_ALIGNMENT_RIGHT, 104.0, 22, Palette.NAVY)
 	else:
 		draw_string(font, Vector2(head.position.x, head.position.y + 76.0), "P%d SOLO TOWER" % (int(seats[0]) + 1), HORIZONTAL_ALIGNMENT_CENTER, head.size.x, 28, Palette.DARK_TEAL)
 
@@ -552,7 +550,7 @@ func _draw_furniture_block(center: Vector2, w: float, h: float, cidx: int, label
 	var box := Rect2(Vector2(-w * 0.5, -h * 0.5), Vector2(w, h))
 	draw_rect(box, _block_color(cidx), true)
 	draw_rect(box, Palette.NAVY, false, 3.5)
-	if w >= 46.0 and h >= 28.0:
+	if w >= 66.0 and h >= 28.0:
 		var fg: Color = Palette.NAVY if (cidx % 4 == 2) else Palette.PAPER
 		draw_string(font, Vector2(box.position.x, 7.0), label_txt, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 20, fg)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

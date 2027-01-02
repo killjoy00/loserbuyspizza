@@ -5,6 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 log="$(mktemp)"
+trap 'rm -f "$log"' EXIT
 "$1" --headless --import --quit
 timeout 300 "$1" --headless --path . res://tools/smoke/smoke.tscn 2>&1 | tee "$log"
 if grep -qE "SCRIPT ERROR|Parse Error" "$log"; then

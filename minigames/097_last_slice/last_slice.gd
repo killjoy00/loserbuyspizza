@@ -291,6 +291,10 @@ func _compute_bot_input(p: Dictionary) -> Dictionary:
 
 	# Pick safest standing slice center (prefer SOLID over CRACKING)
 	var target_pt: Vector2 = _safest_point_for_bot(pos)
+	# If the straight path to target_pt crosses dropped void, route via the center hub first
+	if pos.distance_to(target_pt) > 60.0 and (not _is_point_supported(pos.lerp(target_pt, 0.45)) or not _is_point_supported(pos.lerp(target_pt, 0.70))):
+		if pos.length() > 36.0:
+			target_pt = Vector2.ZERO
 	var to_safe: Vector2 = target_pt - pos
 	var cur_slice: int = _slice_index_for_pos(pos)
 	var cur_state: int = int(_slices[cur_slice]["state"]) if cur_slice >= 0 else SliceState.DROPPED
@@ -316,18 +320,18 @@ func _compute_bot_input(p: Dictionary) -> Dictionary:
 
 		if best_dist < BOT_DASH_RANGE and float(p["bot_aggro"]) > 0.45:
 			var toward_rival: Vector2 = (nearest_rival - pos).normalized()
-			# Only dash if it won't immediately carry us off the edge
-			var projected: Vector2 = pos + toward_rival * 95.0
-			if _is_point_supported(projected):
+			# Only dash if the trajectory stays supported over solid/cracking pizza
+			if _is_point_supported(pos + toward_rival * 60.0) and _is_point_supported(pos + toward_rival * 110.0):
 				move_dir = toward_rival
 				want_dash = best_dist < BOT_DASH_RANGE * 0.85
 		elif to_safe.length() < 55.0:
 			var wobble: float = _elapsed * 2.1 + float(p["bot_wander_phase"])
 			move_dir = Vector2(cos(wobble), sin(wobble)) * 0.45
 	else:
-		# Dash back onto safety if standing on a cracking slice near drop
-		if cur_state == SliceState.CRACKING and float(_slices[cur_slice]["warn_timer"]) < 0.75 and to_safe.length() > 70.0:
-			want_dash = true
+		# Dash back onto safety only if the dash path stays supported (never dash across void)
+		if cur_state == SliceState.CRACKING and float(_slices[cur_slice]["warn_timer"]) < 0.75 and to_safe.length() > 70.0 and move_dir.length() > 0.1:
+			if _is_point_supported(pos + move_dir * 75.0) and _is_point_supported(pos + move_dir * 125.0):
+				want_dash = true
 
 	return {
 		"move": move_dir.limit_length(1.0),
@@ -562,7 +566,7 @@ func _draw_slice(slice_idx: int, s: Dictionary, center_pt: Vector2) -> void:
 	var alpha: float = 1.0
 	var r_outer: float = _active_radius
 	if st == SliceState.CRACKING:
-		var shake_x: float = sin(_elapsed * 42.0 + float(slice_idx)) * 5.0
+		var shake_x: float = 0.0 if SessionManager.reduced_motion else sin(_elapsed * 42.0 + float(slice_idx)) * 5.0
 		offset = Vector2(cos(mid_a), sin(mid_a) * Y_SQUASH) * 8.0 + Vector2(shake_x, 0.0)
 	elif st == SliceState.DROPPED:
 		var dt: float = float(s["drop_anim"])
