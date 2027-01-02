@@ -427,9 +427,10 @@
       "priority_order": 0,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Skate   A: Shoot / Dash",
       "scene_path": "res://minigames/013_bank_shot/bank_shot.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Score the puck. Bank off the lit rail for double."
     },
     {
       "catalog_idx": 14,
@@ -548,9 +549,10 @@
       "priority_order": 0,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Move   A: Paint Dash",
       "scene_path": "res://minigames/017_wet_paint/wet_paint.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Paint the floor before each strip dries and locks."
     },
     {
       "catalog_idx": 18,
@@ -1347,9 +1349,10 @@
       "priority_order": 0,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK / D-PAD: Secret Pick",
       "scene_path": "res://minigames/043_shelf_life/shelf_life.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Study the shelf. Pick which item vanished."
     },
     {
       "catalog_idx": 44,
@@ -1594,9 +1597,10 @@
       "priority_order": 0,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Run   A: Jump",
       "scene_path": "res://minigames/051_everybody_out/everybody_out.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Stack to grab the key, then get everyone out."
     },
     {
       "catalog_idx": 52,
@@ -1715,9 +1719,10 @@
       "priority_order": 0,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Steer   A: Turbo Boost",
       "scene_path": "res://minigames/055_kitchen_circuit/kitchen_circuit.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Race the countertop. Catch the open drawer shortcut."
     },
     {
       "catalog_idx": 56,
@@ -2125,9 +2130,10 @@
       "priority_order": 0,
       "mobile_origin": true,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Move   A: Hop Dash",
       "scene_path": "res://minigames/069_look_both_ways/look_both_ways.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Cross six traffic lanes to board the bus."
     },
     {
       "catalog_idx": 70,
@@ -2250,9 +2256,10 @@
       "priority_order": 0,
       "mobile_origin": false,
       "earlier_shortlist": true,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Move & Aim   A: Flip Shot",
       "scene_path": "res://minigames/075_flip_side/flip_side.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Flip tile lines to move. Hold the center zone."
     },
     {
       "catalog_idx": 76,
@@ -2559,9 +2566,10 @@
       "priority_order": 0,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Slide Striker   A: Slap Dash",
       "scene_path": "res://minigames/085_off_the_rail/off_the_rail.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Deflect fast pucks past rivals. Watch the second puck."
     },
     {
       "catalog_idx": 86,
@@ -2776,9 +2784,10 @@
       "priority_order": 0,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Move   A: Lunge / Ambush",
       "scene_path": "res://minigames/092_open_season/open_season.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Tag runners as the Hunter, or ambush from behind."
     },
     {
       "catalog_idx": 93,
@@ -2840,9 +2849,10 @@
       "priority_order": 0,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Run   A: Dash Pass",
       "scene_path": "res://minigames/094_too_hot/too_hot.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Bump rivals to pass the sizzling potato before it pops."
     },
     {
       "catalog_idx": 95,
@@ -2998,9 +3008,10 @@
       "priority_order": 0,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK: Sprint   A: Quick Hop",
       "scene_path": "res://minigames/099_nobody_move/nobody_move.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Sprint while the light looks away. Freeze before red."
     },
     {
       "catalog_idx": 100,
@@ -3030,9 +3041,10 @@
       "priority_order": 0,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "A: Slam Brakes (once per heat)",
       "scene_path": "res://minigames/100_you_first/you_first.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Accelerate at the cliff. Brake closest to the edge."
     },
     {
       "catalog_idx": 101,
@@ -3091,9 +3103,10 @@
       "priority_order": 0,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "A: Pull on the Beat",
       "scene_path": "res://minigames/102_pull_your_weight/pull_your_weight.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Pull the rope in time with the speeding beat bar."
     },
     {
       "catalog_idx": 103,
@@ -3218,9 +3231,10 @@
       "priority_order": 0,
       "mobile_origin": false,
       "earlier_shortlist": false,
-      "controls_hint": "STICK: Move   A: Action",
+      "controls_hint": "STICK / D-PAD: Secret Pick",
       "scene_path": "res://minigames/106_brain_freeze/brain_freeze.tscn",
-      "status": "planned"
+      "status": "playable",
+      "intro_objective": "Beat rapid color, math, and head-count drills. Don't slip."
     },
     {
       "catalog_idx": 107,

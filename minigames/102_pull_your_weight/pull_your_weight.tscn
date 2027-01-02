@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://minigames/102_pull_your_weight/pull_your_weight.gd" id="1_script"]
+
+[node name="PullYourWeight" type="Node2D"]
+script = ExtResource("1_script")
