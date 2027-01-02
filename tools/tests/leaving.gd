@@ -3,7 +3,7 @@ extends "res://tools/tests/test_case.gd"
 ## The round must finish with exactly the people who stayed.
 
 const ROUNDS_PER_COUNT: int = 4
-const SPECIAL_ROLES: Array[StringName] = [&"_thief_seat", &"_row_holder"] # leaving is hardest for whoever has one
+const SPECIAL_ROLES: Array[StringName] = [&"_thief_seat", &"_row_holder", &"_hunter_seat", &"_potato_holder"] # leaving is hardest for whoever has one
 
 
 func run(args: PackedStringArray) -> void:
